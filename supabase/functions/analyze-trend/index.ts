@@ -165,6 +165,50 @@ function toUsagePayload(row, remainingOverride) {
    - 5 이상 → 페이월 끄기
 ========================================================= */
 
+/* =========================================================
+   Drill-down (더 파고들기)
+
+   path: 상위 관심사 경로. 예) ["AI 에이전트 업무 자동화"]
+   - 무료(비회원 포함): 1단계까지
+   - PRO: 3단계까지
+========================================================= */
+
+const DRILL_DEPTH_LIMIT = {
+  free: 1,
+  pro: 3,
+};
+
+const INTEREST_CATEGORIES = [
+  "대상",
+  "상황",
+  "문제",
+  "해결·도구",
+  "기타",
+];
+
+function normalizeCategory(value) {
+  const text = String(value ?? "").trim();
+
+  if (INTEREST_CATEGORIES.includes(text)) {
+    return text;
+  }
+
+  if (/대상|누가|사람|타깃|타겟/.test(text)) return "대상";
+  if (/상황|장소|시기|언제|어디/.test(text)) return "상황";
+  if (/문제|불편|고민|이슈|리스크/.test(text)) return "문제";
+  if (/해결|도구|제품|서비스|방법|툴/.test(text)) return "해결·도구";
+
+  return "기타";
+}
+
+function cleanList(value, maxItems, maxLength) {
+  return (Array.isArray(value) ? value : [])
+    .map((item) => String(item ?? "").replace(/\s+/g, " ").trim().slice(0, maxLength))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+
 function getFreeVisibleCount() {
   const raw = Number(
     Deno.env.get("PAYWALL_FREE_INTERESTS") ?? "1"
@@ -181,6 +225,8 @@ function lockInterest(interest, index) {
     locked: true,
     rank: index + 1,
     keyword: "",
+    category:
+      interest.category ?? "기타",
     articleCount:
       interest.articleCount ?? 0,
     trend: {
@@ -531,6 +577,22 @@ Deno.serve(async (req) => {
       );
     }
 
+    /*
+     * 더 파고들기: 상위 경로와 이미 본 관심사
+     */
+    /* 깊이 제한은 아래에서 따로 확인하므로 여기서는 넉넉히 받음 */
+    const path =
+      cleanList(body?.path, 10, 80);
+
+    const exclude =
+      cleanList(body?.exclude, 40, 80);
+
+    /* 이번에 실제로 기사를 찾을 주제 */
+    const focus =
+      path.length
+        ? path[path.length - 1]
+        : query;
+
 
     /* -----------------------------------------------------
        Secrets
@@ -594,6 +656,41 @@ Deno.serve(async (req) => {
       );
     }
 
+    /*
+     * 파고들기 깊이 제한 (횟수 차감 전에 확인)
+     */
+    if (path.length > 0) {
+      const { data: profile } =
+        await admin
+          .from("profiles")
+          .select("plan")
+          .eq("id", user.id)
+          .maybeSingle();
+
+      const isProUser =
+        !user.is_anonymous &&
+        profile?.plan === "pro";
+
+      const depthLimit =
+        isProUser
+          ? DRILL_DEPTH_LIMIT.pro
+          : DRILL_DEPTH_LIMIT.free;
+
+      if (path.length > depthLimit) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: "DRILL_LIMIT",
+            message:
+              isProUser
+                ? `더 파고들기는 ${DRILL_DEPTH_LIMIT.pro}단계까지 가능해요.`
+                : `무료로는 ${DRILL_DEPTH_LIMIT.free}단계까지 파고들 수 있어요. PRO는 ${DRILL_DEPTH_LIMIT.pro}단계까지 가능해요.`,
+          },
+          403
+        );
+      }
+    }
+
     const usageRow =
       await consumeUsage(
         admin,
@@ -636,7 +733,7 @@ Deno.serve(async (req) => {
 
     newsUrl.searchParams.set(
       "query",
-      query
+      focus
     );
 
     newsUrl.searchParams.set(
@@ -747,6 +844,8 @@ Deno.serve(async (req) => {
           query,
           articles: [],
           interests: [],
+          path,
+          focus,
           usage:
             toUsagePayload(
               refundedRow,
@@ -835,7 +934,8 @@ ${article.description}
 articleIds에 입력합니다.
 
 8.
-정확히 5개의 후보만 반환합니다.
+후보는 최대 5개까지 반환합니다.
+근거 기사가 부족하면 억지로 채우지 말고 더 적게 반환합니다.
 
 9.
 반드시 JSON만 반환합니다.
@@ -848,6 +948,14 @@ JSON 문법을 엄격히 지킵니다.
 
 11.
 마크다운 코드블록, 설명 문장, 주석은 절대 출력하지 않습니다.
+
+13.
+각 후보의 category를 아래 중 하나로 정합니다.
+- 대상: 특정 사람·집단에 관한 관심사 (예: 시니어 유튜버, 1인 자영업자)
+- 상황: 특정 장소·시기·맥락 (예: 연말정산 시즌, 재택근무)
+- 문제: 사람들이 겪는 불편·고민·리스크 (예: AI 저작권 분쟁)
+- 해결·도구: 제품·서비스·방법 (예: 회의록 자동 요약 툴)
+- 기타: 위에 해당하지 않는 경우
 
 12.
 응답을 보내기 전에 JSON.parse가 가능한 형태인지 스스로 점검합니다.
@@ -864,6 +972,7 @@ JSON 문법을 엄격히 지킵니다.
         "검색어 3"
       ],
       "reason": "왜 관심사 후보로 선정했는지",
+      "category": "대상 | 상황 | 문제 | 해결·도구 | 기타 중 하나",
       "articleIds": [1, 4, 7]
     }
   ]
@@ -903,7 +1012,25 @@ JSON 문법을 엄격히 지킵니다.
 분석 주제:
 
 ${query}
+${
+  path.length
+    ? `
+탐색 경로 (상위 → 하위):
+${[query, ...path].join(" > ")}
 
+지금은 "${focus}" 안에서 더 구체적인 하위 관심사를 찾는 단계입니다.
+"${focus}"보다 범위가 좁고 구체적인 후보만 제안하세요.
+`
+    : ""
+}
+${
+  exclude.length
+    ? `
+이미 제안된 관심사 (다시 제안하지 마세요):
+${exclude.join(", ")}
+`
+    : ""
+}
 
 최근 관련 기사:
 
@@ -912,7 +1039,7 @@ ${articleText}
 
 위 기사들을 기반으로
 검색 트렌드를 추가 검증할 가치가 있는
-롱테일 관심사 5개를 추출하세요.
+롱테일 관심사를 최대 5개 추출하세요.
 `,
               },
             ],
@@ -967,15 +1094,32 @@ ${articleText}
       );
 
 
+    const excludeSet = new Set(
+      [query, ...path, ...exclude].map(
+        (item) => item.replace(/\s+/g, "").toLowerCase()
+      )
+    );
+
     let interests =
       (
         parsed.interests ?? []
       )
         .filter(
           (item) =>
-            item?.keyword
+            item?.keyword &&
+            !excludeSet.has(
+              String(item.keyword)
+                .replace(/\s+/g, "")
+                .toLowerCase()
+            )
         )
-        .slice(0, 5);
+        .slice(0, 5)
+        .map((item) => ({
+          ...item,
+          category: normalizeCategory(
+            item.category
+          ),
+        }));
 
 
     if (
@@ -1228,9 +1372,10 @@ ${articleText}
        원 주제 Vector
     ===================================================== */
 
+    /* 파고들기 중이면 현재 초점 주제와 비교 */
     const queryEmbedding =
       await createEmbedding(
-        query,
+        focus,
         clovaApiKey
       );
 
@@ -1541,6 +1686,10 @@ ${article.description}
         ok: true,
 
         query,
+
+        path,
+
+        focus,
 
         total:
           newsData.total ?? 0,

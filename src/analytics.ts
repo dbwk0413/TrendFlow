@@ -41,7 +41,10 @@ export type AnalyticsEvent =
   | "login_started"
   | "evidence_opened"
   | "content_generated"
-  | "watch_topic_registered";
+  | "watch_topic_registered"
+  | "drill_down"
+  | "basket_added"
+  | "keywords_verified";
 
 type EventParams = Record<
   string,

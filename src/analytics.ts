@@ -51,7 +51,9 @@ export type AnalyticsEvent =
   | "alert_subscribed"
   | "combo_word_added"
   | "trend_compared"
-  | "combo_basket_copied";
+  | "combo_basket_copied"
+  | "combo_basket_removed"
+  | "tab_viewed";
 
 type EventParams = Record<
   string,

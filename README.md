@@ -12,9 +12,11 @@
 
 다시 열기 전에 할 일: 네이버의 서면 답변 확인 / 유료 요소(가격 구독 잠금 카드) 제거
 
-### 직접 만들어 보기 (실제 동작)
+### 키워드 조합 (실제 동작)
 
-사용자가 씨앗 키워드에 범주(형태 / 대상 / 상황 / 문제 / 해결책) 단어를 붙여 롱테일을 직접 조합하고
+화면은 GNB 탭 두 개로 나뉩니다: **키워드 조합** (`#build`) / **AI 추출 예시** (`#ai`, 예시 데이터).
+
+사용자가 씨앗 키워드에 수식어 필터(추천 비교 / 대상 / 종류 / 가격 / 방법 / 시기와 장소) 단어를 붙여 롱테일을 직접 조합하고
 `compare-trends` 함수로 네이버 데이터랩 최근 12주 검색 추이를 비교합니다. **AI를 쓰지 않습니다.**
 
 | 항목 | 내용 |
@@ -26,6 +28,13 @@
 | 이벤트 | `combo_word_added` (category custom) / `trend_compared` (count up_count weak_count) / `combo_basket_copied` (count) |
 
 배포: `supabase/migrations/20261202040000_trend_compare.sql` 실행 후 `npx supabase functions deploy compare-trends`
+
+수식어 분류 근거: SEO 실무의 키워드 수식어 유형(대상 / 묘사와 종류 / 가격 / 시기와 장소 / 질문형)과 검색 의도 분류 Broder(2002, 정보 탐색 / 사이트 찾기 / 거래형).
+
+### 롱테일 바구니 계정 저장
+- 바구니는 누구나 브라우저에 담을 수 있고 로그인하면 `saved_keywords` 표에 저장됩니다 (회원당 30개).
+- 검색 추이 비교는 로그인과 무관하게 열어 둡니다. 네이버 API 약관이 "정보 제공을 포함한 대가"를 받고 API 기능을 주는 것을 금지하기 때문입니다.
+- 배포: `supabase/migrations/20261202050000_saved_keywords.sql` 실행
 
 ### 랜딩 측정 이벤트 (GA4)
 
@@ -120,12 +129,13 @@ select topic, count(*) from public.watch_topics group by 1 order by 2 desc limit
 GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다. DB와 Edge Function은 따로 반영해야 합니다.
 아래 순서로 하면 서비스가 멈추는 시간 없이 바뀝니다.
 
-1. **DB 마이그레이션 적용** (파일 이름 순서대로 4개)
+1. **DB 마이그레이션 적용** (파일 이름 순서대로 5개)
    - Supabase 대시보드 > SQL Editor에 아래 두 파일을 순서대로 붙여넣고 각각 Run
      1. `supabase/migrations/20261202000000_auth_usage.sql`
      2. `supabase/migrations/20261202010000_growth.sql`
      3. `supabase/migrations/20261202030000_launch_alerts.sql` (랜딩 알림 신청)
-     4. `supabase/migrations/20261202040000_trend_compare.sql` (직접 만들어 보기 사용량)
+     4. `supabase/migrations/20261202040000_trend_compare.sql` (키워드 조합 사용량)
+     5. `supabase/migrations/20261202050000_saved_keywords.sql` (바구니 계정 저장)
    - 또는 CLI: `npx supabase link --project-ref <프로젝트 ref>` 후 `npx supabase db push`
 2. **Supabase 대시보드 설정** (아래 "Supabase 대시보드 설정" 참고 — 최소한 Anonymous sign-ins는 켜야 함)
 3. **Vercel 환경변수 확인**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (필수), `VITE_GA4_ID`, `VITE_META_PIXEL_ID` (선택)

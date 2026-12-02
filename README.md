@@ -62,20 +62,29 @@ select topic, count(*) from public.watch_topics group by 1 order by 2 desc limit
 ```
 
 ### 배포 순서 (중요)
-GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다. DB와 Edge Function은 따로 반영해야 하며, 아래 순서를 지켜 주세요.
+GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다. DB와 Edge Function은 따로 반영해야 합니다.
+아래 순서로 하면 서비스가 멈추는 시간 없이 바뀝니다.
 
 1. **DB 마이그레이션 적용** (파일 이름 순서대로 2개)
    - Supabase 대시보드 > SQL Editor에 아래 두 파일을 순서대로 붙여넣고 각각 Run
      1. `supabase/migrations/20261202000000_auth_usage.sql`
      2. `supabase/migrations/20261202010000_growth.sql`
-   - 또는 CLI: `supabase link --project-ref <프로젝트 ref>` 후 `supabase db push`
-2. **Edge Function 배포**
-   - `supabase functions deploy analyze-trend`
-   - `supabase functions deploy generate-content`
+   - 또는 CLI: `npx supabase link --project-ref <프로젝트 ref>` 후 `npx supabase db push`
+2. **Supabase 대시보드 설정** (아래 "Supabase 대시보드 설정" 참고 — 최소한 Anonymous sign-ins는 켜야 함)
 3. **Vercel 환경변수 확인**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (필수), `VITE_GA4_ID`, `VITE_META_PIXEL_ID` (선택)
 4. **프론트 배포**: GitHub에 푸시 → Vercel 자동 배포
+   (새 프론트는 기존 함수와도 동작합니다. 이 시점엔 아직 횟수 제한이 서버에서 걸리지 않음)
+5. **Edge Function 배포** — 이때부터 토큰 없는 호출이 401로 막힙니다
+   - `npx supabase login`
+   - `npx supabase link --project-ref <프로젝트 ref>`
+   - `npx supabase functions deploy analyze-trend`
+   - `npx supabase functions deploy generate-content`
+6. **확인**: 토큰 없이 호출하면 401이 나와야 합니다
 
-> 1~2를 하지 않고 3~4만 배포하면 분석 요청이 실패합니다.
+   ```bash
+   curl -i -X POST https://<프로젝트 ref>.supabase.co/functions/v1/analyze-trend \
+     -H "Content-Type: application/json" -d '{"query":"테스트"}'
+   ```
 
 ### Supabase 대시보드 설정
 - Authentication > Sign In / Providers

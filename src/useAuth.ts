@@ -104,8 +104,12 @@ export function useAuth() {
         if (error) {
           console.error(error);
 
+          /*
+           * 원인을 화면에서 바로 알 수 있게 Supabase 오류 문구를 함께 표시
+           * 예) Anonymous sign-ins are disabled / Invalid API key / captcha ...
+           */
           setAuthError(
-            "비회원 세션을 만들지 못했습니다. 로그인 후 이용해 주세요."
+            `비회원 세션을 만들지 못했습니다. (${error.message})`
           );
         }
       })().finally(() => {

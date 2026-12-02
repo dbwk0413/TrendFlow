@@ -16,6 +16,7 @@ type HeaderProps = {
   authReady: boolean;
   usage: UsageStatus | null;
   usageError: string;
+  authError?: string;
   onLoginClick: () => void;
   onSubscribeClick: () => void;
   onBadgeClick: () => void;
@@ -312,6 +313,7 @@ export function Header({
   authReady,
   usage,
   usageError,
+  authError = "",
   onLoginClick,
   onSubscribeClick,
   onBadgeClick,
@@ -337,7 +339,7 @@ export function Header({
           {authReady && (
             <UsageBadge
               usage={usage}
-              usageError={usageError}
+              usageError={authError || usageError}
               isAnonymous={!isMember}
               onClick={onBadgeClick}
             />

@@ -682,6 +682,7 @@ function App() {
       authReady={auth.authReady}
       usage={auth.usage}
       usageError={auth.usageError}
+      authError={auth.authError}
       onLoginClick={() => {
         openLogin();
       }}

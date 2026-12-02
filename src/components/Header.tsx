@@ -5,6 +5,7 @@ import {
 } from "react";
 import type { User } from "@supabase/supabase-js";
 import {
+  PRO_MONTHLY_PRICE,
   USAGE_LIMITS,
   type UsageStatus,
 } from "../usageConfig";
@@ -385,7 +386,13 @@ export function Header({
               className="tf-btn tf-btn-primary"
               onClick={onSubscribeClick}
             >
-              구독하기
+              <span className="tf-sub-long">
+                월 {PRO_MONTHLY_PRICE.toLocaleString("ko-KR")}원
+                구독하기
+              </span>
+              <span className="tf-sub-short">
+                구독하기
+              </span>
             </button>
           )}
         </div>

@@ -250,26 +250,7 @@ begin
 end;
 $$;
 
--- PRO 출시 알림 신청 (정식 회원만)
-create or replace function public.join_waitlist()
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_uid uuid := auth.uid();
-  v_is_anon boolean := coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false);
-begin
-  if v_uid is null or v_is_anon then
-    raise exception 'login required';
-  end if;
-
-  insert into public.waitlist (user_id, email)
-  select v_uid, u.email from auth.users u where u.id = v_uid
-  on conflict on constraint waitlist_pkey do nothing;
-end;
-$$;
+-- PRO 출시 알림 신청(join_waitlist)은 20261202010000_growth.sql에 있습니다.
 
 
 -- ---------------------------------------------------------
@@ -285,6 +266,4 @@ grant execute on function public.refund_usage(uuid, date) to service_role;
 grant execute on function public.set_user_plan(uuid, text) to service_role;
 
 revoke all on function public.get_usage_status() from public, anon;
-revoke all on function public.join_waitlist() from public, anon;
 grant execute on function public.get_usage_status() to authenticated;
-grant execute on function public.join_waitlist() to authenticated;

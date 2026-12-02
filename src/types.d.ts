@@ -13,6 +13,9 @@ type Article = {
 
 type Interest = {
   keyword: string;
+  /* PRO가 아니면 서버가 내용을 비워서 보내는 잠금 카드 */
+  locked?: boolean;
+  rank?: number;
   reason?: string;
   searchKeywords?: string[];
   articleIds?: number[];
@@ -40,4 +43,8 @@ type AnalyzeResponse = {
   articles?: Article[];
   interests?: Interest[];
   usage?: import("./usageConfig").UsageStatus;
+  paywall?: {
+    lockedCount: number;
+    freeVisible: number;
+  };
 };

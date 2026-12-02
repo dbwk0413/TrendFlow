@@ -154,6 +154,52 @@ function toUsagePayload(row, remainingOverride) {
 
 
 /* =========================================================
+   Paywall
+
+   PRO가 아니면 상위 N개 관심사만 전체 공개하고,
+   나머지는 내용(키워드·이유·검색어·근거 기사)을 서버에서 제거합니다.
+   화면 블러만으로는 개발자도구로 내용을 볼 수 있기 때문입니다.
+
+   PAYWALL_FREE_INTERESTS (Edge Function Secret)
+   - 기본 1 → 1번 카드만 공개
+   - 5 이상 → 페이월 끄기
+========================================================= */
+
+function getFreeVisibleCount() {
+  const raw = Number(
+    Deno.env.get("PAYWALL_FREE_INTERESTS") ?? "1"
+  );
+
+  return Number.isFinite(raw) && raw >= 0
+    ? Math.floor(raw)
+    : 1;
+}
+
+
+function lockInterest(interest, index) {
+  return {
+    locked: true,
+    rank: index + 1,
+    keyword: "",
+    articleCount:
+      interest.articleCount ?? 0,
+    trend: {
+      change:
+        interest.trend?.change ?? 0,
+    },
+    semantic: {
+      score:
+        interest.semantic?.score ?? 0,
+    },
+    signal: {
+      score:
+        interest.signal?.score ?? 0,
+    },
+  };
+}
+
+
+/* =========================================================
    Utilities
 ========================================================= */
 
@@ -1457,6 +1503,36 @@ ${article.description}
 
     /* =====================================================
        STEP 12.
+       Paywall (PRO가 아니면 일부 잠금)
+    ===================================================== */
+
+    const isPro =
+      reservation.row.plan === "pro";
+
+    const freeVisible =
+      getFreeVisibleCount();
+
+    const responseInterests =
+      isPro
+        ? finalInterests
+        : finalInterests.map(
+            (interest, index) =>
+              index < freeVisible
+                ? interest
+                : lockInterest(
+                    interest,
+                    index
+                  )
+          );
+
+    const lockedCount =
+      responseInterests.filter(
+        (interest) => interest.locked
+      ).length;
+
+
+    /* =====================================================
+       STEP 13.
        Response
     ===================================================== */
 
@@ -1472,7 +1548,15 @@ ${article.description}
         articles,
 
         interests:
-          finalInterests,
+          responseInterests,
+
+        paywall: {
+          lockedCount,
+          freeVisible:
+            isPro
+              ? finalInterests.length
+              : freeVisible,
+        },
 
         pipeline: {
           news:

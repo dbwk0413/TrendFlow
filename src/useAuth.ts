@@ -302,17 +302,49 @@ export function useAuth() {
       await supabase.auth.signOut();
     }, []);
 
-  const joinWaitlist =
-    useCallback(async () => {
+  const joinWaitlist = useCallback(
+    async (survey: {
+      role?: string;
+      feature?: string;
+      contactEmail?: string;
+    } = {}) => {
       const { error } =
         await supabase.rpc(
-          "join_waitlist"
+          "join_waitlist",
+          {
+            p_role: survey.role ?? null,
+            p_feature: survey.feature ?? null,
+            p_contact_email:
+              survey.contactEmail ?? null,
+          }
         );
 
       if (error) {
-        throw error;
+        throw new Error(error.message);
       }
-    }, []);
+    },
+    []
+  );
+
+  /*
+   * 관심 주제 등록 (주간 리포트 사전 등록). 등록된 주제 수를 반환
+   */
+  const registerWatchTopic = useCallback(
+    async (topic: string) => {
+      const { data, error } =
+        await supabase.rpc(
+          "register_watch_topic",
+          { p_topic: topic }
+        );
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      return Number(data ?? 0);
+    },
+    []
+  );
 
   return {
     session,
@@ -327,5 +359,6 @@ export function useAuth() {
     login,
     logout,
     joinWaitlist,
+    registerWatchTopic,
   };
 }

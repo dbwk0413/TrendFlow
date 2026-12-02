@@ -4,6 +4,15 @@ import {
   USAGE_LIMITS,
   type OAuthProviderName,
 } from "../usageConfig";
+import {
+  getChromeIntentUrl,
+  getInAppBrowserName,
+  isAndroid,
+} from "../inAppBrowser";
+import { track } from "../analytics";
+
+const inAppBrowserName =
+  getInAppBrowserName();
 
 type LoginModalProps = {
   open: boolean;
@@ -78,6 +87,11 @@ export function LoginModal({
 
     setBusyProvider(provider);
 
+    track("login_started", {
+      provider,
+      in_app: inAppBrowserName ?? "none",
+    });
+
     try {
       await onLogin(provider);
     } catch {
@@ -132,23 +146,50 @@ export function LoginModal({
           </span>
         </button>
 
-        <button
-          type="button"
-          className="tf-login-google"
-          disabled={Boolean(busyProvider)}
-          onClick={() => {
-            void handleLogin("google");
-          }}
-        >
-          <GoogleSymbol />
+        {/* 인앱 브라우저에서는 Google이 로그인을 차단하므로 숨김 */}
+        {!inAppBrowserName && (
+          <button
+            type="button"
+            className="tf-login-google"
+            disabled={Boolean(busyProvider)}
+            onClick={() => {
+              void handleLogin("google");
+            }}
+          >
+            <GoogleSymbol />
 
-          <span>
-            {busyProvider === "google"
-              ? "Google로 이동 중..."
-              : "Google 계정으로 로그인"}
-          </span>
-        </button>
+            <span>
+              {busyProvider === "google"
+                ? "Google로 이동 중..."
+                : "Google 계정으로 로그인"}
+            </span>
+          </button>
+        )}
       </div>
+
+      {inAppBrowserName && (
+        <div className="tf-inapp-note">
+          <strong>
+            {inAppBrowserName} 앱 안에서는 Google
+            로그인을 쓸 수 없어요
+          </strong>
+
+          <p>
+            카카오 로그인을 이용하거나, 화면
+            오른쪽 위 메뉴(··· 또는 ⋮)에서
+            ‘외부 브라우저로 열기’를 눌러 주세요.
+          </p>
+
+          {isAndroid() && (
+            <a
+              className="tf-inapp-open"
+              href={getChromeIntentUrl()}
+            >
+              Chrome에서 열기 ↗
+            </a>
+          )}
+        </div>
+      )}
 
       {error && (
         <p

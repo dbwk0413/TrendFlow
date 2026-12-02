@@ -25,16 +25,54 @@ NAVER Client ID/Secret, CLOVA API Key는 프론트 `.env`가 아니라 Supabase 
   `src/usageConfig.ts`는 화면 표시용이므로 바꿀 때 둘 다 수정합니다.
 - 비회원은 Supabase 익명 로그인으로 식별합니다. 소셜 로그인 시 익명 계정에 소셜 계정을 연결(linkIdentity)하므로
   오늘 사용한 횟수가 그대로 이어집니다. 이미 가입된 소셜 계정이면 일반 로그인으로 전환되고, 비회원 때 쓴 횟수는 합산하지 않습니다.
-- 구독하기는 아직 결제 없이 **출시 알림 신청(waitlist)** 까지만 동작합니다. 결제 연동 위치는 `TODO(payment)`로 표시되어 있습니다.
+- 구독하기는 아직 결제 없이 **얼리버드 사전 신청(waitlist + 설문)** 까지만 동작합니다. 결제 연동 위치는 `TODO(payment)`로 표시되어 있습니다.
+
+## 유료 전환 장치
+
+| 기능 | 동작 | 위치 |
+|---|---|---|
+| 블러 페이월 | PRO가 아니면 1번 관심사만 전체 공개, 2번부터 잠금. **잠긴 카드의 내용은 서버가 아예 보내지 않음** (블러만으로는 개발자도구로 보이기 때문) | `analyze-trend` STEP 12, `src/main.tsx` |
+| 지표 상태 태그 | 강한 신호 / 검색 상승세 / 주제 연관성 높음 등. 내부 기준값이며 백분위가 아님 | `src/signalTags.ts` |
+| 근거 기사 드로어 | 근거 기사 카드를 누르면 기사 제목·요약·원문 링크 패널 | `src/components/EvidenceDrawer.tsx` |
+| 콘텐츠 기획하기 (PRO) | 블로그 목차 · 릴스 30초 대본 · 메타 광고 카피 3종 생성 (1회 = 하루 사용량 1회) | `supabase/functions/generate-content` |
+| 주간 리포트 등록 | 관심 주제 저장(1인 10개). **발송은 아직 없음** — 수요 확인용 | `watch_topics` 테이블 |
+| 얼리버드 설문 | 직무 · 기대 기능 · 연락 이메일 | `waitlist` 테이블 |
+
+페이월 끄기: Supabase Edge Function Secrets에 `PAYWALL_FREE_INTERESTS=5` (기본 1)
+
+### 이벤트 측정 (GA4 · Meta Pixel)
+Vercel 환경변수에 `VITE_GA4_ID`, `VITE_META_PIXEL_ID`를 넣으면 켜집니다 (비우면 꺼짐).
+
+| 이벤트 | 의미 | Meta 매핑 |
+|---|---|---|
+| `search_executed` | 분석 시작 | `Search` (표준) |
+| `paywall_clicked` | 잠금 카드·PRO 기능·구독 버튼 클릭 (`source` 파라미터로 구분) | `PaywallClicked` (맞춤) |
+| `subscribe_completed` | 얼리버드 사전 신청 완료 | `Lead` (표준) — 결제 연동 후 `Subscribe`로 변경 |
+| `limit_reached`, `login_started`, `evidence_opened`, `content_generated`, `watch_topic_registered` | 보조 지표 | 맞춤 이벤트 |
+
+검색어 원문은 외부로 보내지 않습니다(`query_length`만 전송).
+
+데이터 확인 SQL:
+
+```sql
+-- 사전 신청 응답
+select role, wanted_feature, count(*) from public.waitlist group by 1, 2 order by 3 desc;
+-- 많이 등록된 관심 주제
+select topic, count(*) from public.watch_topics group by 1 order by 2 desc limit 20;
+```
 
 ### 배포 순서 (중요)
 GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다. DB와 Edge Function은 따로 반영해야 하며, 아래 순서를 지켜 주세요.
 
-1. **DB 마이그레이션 적용**
-   - Supabase 대시보드 > SQL Editor에 `supabase/migrations/20261202000000_auth_usage.sql` 전체를 붙여넣고 Run
+1. **DB 마이그레이션 적용** (파일 이름 순서대로 2개)
+   - Supabase 대시보드 > SQL Editor에 아래 두 파일을 순서대로 붙여넣고 각각 Run
+     1. `supabase/migrations/20261202000000_auth_usage.sql`
+     2. `supabase/migrations/20261202010000_growth.sql`
    - 또는 CLI: `supabase link --project-ref <프로젝트 ref>` 후 `supabase db push`
-2. **Edge Function 배포**: `supabase functions deploy analyze-trend`
-3. **Vercel 환경변수 확인**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (둘 다 필요)
+2. **Edge Function 배포**
+   - `supabase functions deploy analyze-trend`
+   - `supabase functions deploy generate-content`
+3. **Vercel 환경변수 확인**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (필수), `VITE_GA4_ID`, `VITE_META_PIXEL_ID` (선택)
 4. **프론트 배포**: GitHub에 푸시 → Vercel 자동 배포
 
 > 1~2를 하지 않고 3~4만 배포하면 분석 요청이 실패합니다.
@@ -56,6 +94,8 @@ GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다.
   동의항목에서 닉네임·프로필 사진·카카오계정(이메일) 설정
   (Supabase가 이메일 동의항목을 요청하므로, 이메일 항목을 쓰려면 비즈 앱 전환이 필요할 수 있습니다)
 - Google Cloud Console: OAuth 클라이언트(웹) 생성, 승인된 리디렉션 URI에 위 Supabase callback URL 등록
+- 인스타그램·페이스북·카카오톡 앱 내부 브라우저에서는 Google이 로그인을 막으므로(403 disallowed_useragent),
+  해당 환경에서는 Google 버튼을 숨기고 카카오 로그인 / 외부 브라우저 열기를 안내합니다 (`src/inAppBrowser.ts`).
 
 ### 테스트용
 특정 계정을 PRO로 바꾸기 (SQL Editor):

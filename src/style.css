@@ -1,3 +1,13 @@
+/* 한글 단어가 줄 끝에서 쪼개지지 않게 (긴 URL은 넘치지 않게 끊음) */
+html,
+body,
+button,
+input,
+textarea {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
 :root {
     --bg: #f5f6f7;
     --surface: #ffffff;

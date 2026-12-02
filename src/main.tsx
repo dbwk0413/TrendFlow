@@ -793,7 +793,7 @@ function App() {
     if (auth.usage?.plan !== "pro") {
       openPaywall(
         "content_generate",
-        "블로그 목차 · 릴스 30초 대본 · 메타 광고 카피 초안 생성은 PRO 전용 기능이에요."
+        "블로그 목차와 릴스 30초 대본 그리고 메타 광고 카피 초안 생성은 PRO 전용 기능이에요."
       );
       return;
     }
@@ -1013,14 +1013,14 @@ function App() {
         </p>
 
         <h1>
-          이미 알려진 이슈보다,
+          이미 알려진 이슈보다
           <br />
           다음 관심사를 먼저 찾습니다.
         </h1>
 
         <p className="description">
           관련 기사를 수집하고 HyperCLOVA X로
-          롱테일 관심사를 추출한 뒤,
+          롱테일 관심사를 추출한 뒤
           검색 관심도와 의미적 연관성을 함께 검증합니다.
         </p>
 
@@ -1708,7 +1708,7 @@ function App() {
                       </button>
 
                       <span className="signal-actions-hint">
-                        블로그 목차 · 릴스 30초 대본 · 광고 카피 3종
+                        블로그 목차 / 릴스 30초 대본 / 광고 카피 3종
                       </span>
                     </div>
                   </div>
@@ -1827,7 +1827,7 @@ function App() {
                     onClick={() => {
                       openPaywall(
                         "locked_card",
-                        `이번 분석에서 숨겨진 관심사 ${lockedInterests.length}개를 포함해, 모든 신호를 전부 볼 수 있어요.`
+                        `이번 분석에서 숨겨진 관심사 ${lockedInterests.length}개를 포함해 모든 신호를 전부 볼 수 있어요.`
                       );
                     }}
                   >

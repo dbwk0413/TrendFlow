@@ -116,7 +116,7 @@ function UsageBadge({
       type="button"
       className={`tf-usage ${tone}`}
       aria-describedby="tf-usage-tip"
-      aria-label={`오늘 남은 분석 ${usage.remaining}회, 하루 ${usage.limit}회`}
+      aria-label={`오늘 남은 분석 ${usage.remaining}회 (하루 ${usage.limit}회)`}
       onClick={onClick}
     >
       <span className="tf-usage-dot" />
@@ -155,7 +155,7 @@ function UsageBadge({
       >
         {usage.remaining <= 0
           ? "오늘 분석 횟수를 모두 사용했어요."
-          : `오늘 ${usage.used}회 사용 · ${usage.remaining}회 남음`}
+          : `오늘 ${usage.used}회 사용하고 ${usage.remaining}회 남음`}
         <br />
         매일 자정(한국시간)에 초기화돼요
         <br />

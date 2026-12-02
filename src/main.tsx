@@ -175,7 +175,7 @@ function App() {
     openPlans,
   ]);
 
-  const [query, setQuery] = useState("생성형 AI");
+  const [query, setQuery] = useState("");
   const [searchedQuery, setSearchedQuery] = useState("");
 
   const [loading, setLoading] = useState(false);
@@ -736,7 +736,7 @@ function App() {
           <input
             type="text"
             value={query}
-            placeholder="분석할 주제를 입력하세요"
+            placeholder="검색어를 입력하세요"
             onChange={(event) => {
               setQuery(event.target.value);
             }}

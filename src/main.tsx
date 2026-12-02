@@ -28,6 +28,8 @@ import {
   type ContentDraft,
 } from "./components/ContentDrawer";
 import { getSignalTags } from "./signalTags";
+import { Landing } from "./Landing";
+import "./landing.css";
 
 initAnalytics();
 
@@ -2037,6 +2039,15 @@ if (!rootElement) {
   );
 }
 
+/*
+ * 실시간 분석 화면 스위치
+ * 네이버 검색 API 이용 조건을 확인하는 동안 기본값은 포트폴리오 랜딩입니다.
+ * 다시 열 때: Vercel 환경변수 VITE_LIVE_ANALYSIS=true 추가 후 Redeploy
+ * (서버 함수도 Supabase Secrets의 ANALYSIS_ENABLED=true가 있어야 동작)
+ */
+const LIVE_ANALYSIS =
+  String(import.meta.env.VITE_LIVE_ANALYSIS ?? "").trim() === "true";
+
 createRoot(rootElement).render(
-  <App />
+  LIVE_ANALYSIS ? <App /> : <Landing />
 );

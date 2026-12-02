@@ -1,0 +1,600 @@
+/* =========================================================
+   포트폴리오 랜딩 (src/Landing.tsx)
+   기존 디자인 토큰(style.css :root)을 그대로 사용
+========================================================= */
+
+.lp {
+  min-height: 100vh;
+}
+
+.lp-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- 상단 ---------- */
+.lp-gnb {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(245, 246, 247, 0.88);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.lp-gnb-inner {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.lp-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lp-brand strong {
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+
+.lp-brand span {
+  font-size: 13px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.lp-gnb-link {
+  flex-shrink: 0;
+  padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lp-gnb-link:hover {
+  border-color: var(--text);
+}
+
+/* ---------- 공통 ---------- */
+.lp-main {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 24px 24px 64px;
+}
+
+.lp-eyebrow {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-3);
+}
+
+.lp-section {
+  margin-top: 24px;
+  padding: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  scroll-margin-top: 80px;
+}
+
+.lp-section h2 {
+  margin: 0 0 8px;
+  font-size: 28px;
+  letter-spacing: -0.03em;
+}
+
+.lp-sub {
+  margin: 0 0 20px;
+  color: var(--text-2);
+}
+
+.lp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lp-btn.is-primary {
+  border-color: var(--point);
+  background: var(--point);
+  color: #fff;
+}
+
+/* ---------- 히어로 ---------- */
+.lp-hero {
+  padding: 56px 40px 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: linear-gradient(180deg, #ffffff 0%, #f8f9fa 100%);
+  box-shadow: var(--shadow);
+}
+
+.lp-hero h1 {
+  margin: 0 0 16px;
+  font-size: clamp(32px, 5vw, 52px);
+  line-height: 1.18;
+  letter-spacing: -0.04em;
+}
+
+.lp-lead {
+  max-width: 640px;
+  margin: 0 0 20px;
+  font-size: 17px;
+  color: var(--text-2);
+}
+
+.lp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 28px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: #fff7e6;
+  color: #8a5a00;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lp-status span {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f5a524;
+}
+
+.lp-hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ---------- 카드 그리드 ---------- */
+.lp-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.lp-box {
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-soft);
+}
+
+.lp-box strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 16px;
+}
+
+.lp-box p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+/* ---------- 작동 방식 ---------- */
+.lp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-steps li {
+  display: flex;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.lp-step-no {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--point);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lp-steps strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.lp-steps p {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.lp-tool {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--point-soft);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* ---------- 예시 데모 ---------- */
+.lp-demo {
+  padding: 20px;
+  border: 1px dashed #c9ced6;
+  border-radius: var(--radius-lg);
+  background: var(--surface-soft);
+}
+
+.lp-sample-flag {
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: #fff1f0;
+  color: #a8071a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lp-demo-query {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.lp-demo-query span {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.lp-demo-query strong {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.lp-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+
+.lp-path > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+}
+
+.lp-path button {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.lp-path button.is-current {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.lp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.lp-chips button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.lp-chips button.is-on {
+  border-color: var(--point);
+  background: var(--point);
+  color: #fff;
+}
+
+.lp-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.lp-card {
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.lp-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.lp-rank {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+
+.lp-cat {
+  padding: 2px 10px;
+  border: 1px solid var(--text);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lp-score {
+  margin-left: auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--point);
+  color: #fff;
+  font-weight: 800;
+}
+
+.lp-card h4 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+
+.lp-card p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.lp-metrics {
+  display: flex;
+  gap: 10px;
+  margin: auto 0 0;
+}
+
+.lp-metrics div {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+
+.lp-metrics dt {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.lp-metrics dd {
+  margin: 2px 0 0;
+  font-weight: 800;
+}
+
+.lp-drill {
+  align-self: flex-start;
+  margin-top: 12px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--point);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lp-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-3);
+}
+
+/* ---------- 기술 ---------- */
+.lp-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-stack li {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* ---------- 알림 신청 ---------- */
+.lp-alert {
+  text-align: center;
+}
+
+.lp-form {
+  max-width: 520px;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.lp-form-row {
+  display: flex;
+  gap: 8px;
+}
+
+.lp-form-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: 16px;
+}
+
+.lp-form-row button {
+  flex-shrink: 0;
+  min-height: 52px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--point);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lp-form-row button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.lp-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lp-consent input {
+  margin-top: 4px;
+}
+
+.lp-consent small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.lp-form-msg {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: #1a7f37;
+}
+
+.lp-form-msg.is-error {
+  color: #c62828;
+}
+
+/* ---------- 하단 ---------- */
+.lp-footer {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 0 24px 48px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.lp-footer p {
+  margin: 4px 0;
+}
+
+/* ---------- 반응형 ---------- */
+@media (max-width: 900px) {
+  .lp-grid-3,
+  .lp-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .lp-main {
+    padding: 16px 16px 48px;
+  }
+
+  .lp-gnb-inner {
+    padding: 12px 16px;
+  }
+
+  .lp-brand span {
+    display: none;
+  }
+
+  .lp-hero {
+    padding: 36px 22px 28px;
+  }
+
+  .lp-section {
+    padding: 28px 20px;
+  }
+
+  .lp-section h2 {
+    font-size: 23px;
+  }
+
+  .lp-grid-3,
+  .lp-steps,
+  .lp-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-hero-cta {
+    flex-direction: column;
+  }
+
+  .lp-form-row {
+    flex-direction: column;
+  }
+}

@@ -1,5 +1,34 @@
 # TrendFlow
 
+## 지금 상태: 포트폴리오 랜딩 모드
+
+네이버 검색 API 이용 조건(검색 API 특약 2026년 9월 7일 시행)을 확인하는 동안 실시간 분석을 공개하지 않습니다.
+메인 화면은 `src/Landing.tsx` 포트폴리오 랜딩이며 네이버 API를 호출하지 않습니다. 결과 화면은 모두 예시 데이터입니다.
+
+| 스위치 | 위치 | 기본값 | 켜면 |
+|---|---|---|---|
+| `VITE_LIVE_ANALYSIS` | Vercel 환경변수 | 없음 (랜딩 표시) | `true`로 두고 Redeploy하면 기존 분석 화면 표시 |
+| `ANALYSIS_ENABLED` | Supabase Edge Function Secrets | 없음 (세 함수 모두 503 `ANALYSIS_PAUSED`) | `true`면 기존처럼 동작 |
+
+다시 열기 전에 할 일: 네이버의 서면 답변 확인 / 유료 요소(가격 구독 잠금 카드) 제거
+
+### 랜딩 측정 이벤트 (GA4)
+
+| 이벤트 | 파라미터 | 의미 |
+|---|---|---|
+| `section_viewed` | `section` (why / how / demo / design / alert) | 섹션 도달 (스크롤 퍼널) |
+| `landing_cta_clicked` | `cta` (hero_demo / hero_github / github_header) | 버튼 클릭 |
+| `sample_interacted` | `action` (drill / filter) `depth` `category` | 예시 체험 |
+| `alert_subscribed` | `source` | 재개 알림 신청 (Meta `Lead`) |
+
+GA4 관리 > 맞춤 정의에서 `section` `cta` `action` `category` `depth` `source`를 이벤트 범위 맞춤 측정기준으로 등록해야 보고서에 나옵니다.
+
+알림 신청 확인 SQL:
+
+```sql
+select count(*), min(created_at), max(created_at) from public.launch_alerts;
+```
+
 ## VS Code에서 시작
 1. 이 폴더를 VS Code에서 엽니다.
 2. `.env.example`을 복사해 `.env`를 만들고 Supabase URL과 anon key를 입력합니다.
@@ -76,10 +105,11 @@ select topic, count(*) from public.watch_topics group by 1 order by 2 desc limit
 GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다. DB와 Edge Function은 따로 반영해야 합니다.
 아래 순서로 하면 서비스가 멈추는 시간 없이 바뀝니다.
 
-1. **DB 마이그레이션 적용** (파일 이름 순서대로 2개)
+1. **DB 마이그레이션 적용** (파일 이름 순서대로 3개)
    - Supabase 대시보드 > SQL Editor에 아래 두 파일을 순서대로 붙여넣고 각각 Run
      1. `supabase/migrations/20261202000000_auth_usage.sql`
      2. `supabase/migrations/20261202010000_growth.sql`
+     3. `supabase/migrations/20261202030000_launch_alerts.sql` (랜딩 알림 신청)
    - 또는 CLI: `npx supabase link --project-ref <프로젝트 ref>` 후 `npx supabase db push`
 2. **Supabase 대시보드 설정** (아래 "Supabase 대시보드 설정" 참고 — 최소한 Anonymous sign-ins는 켜야 함)
 3. **Vercel 환경변수 확인**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (필수), `VITE_GA4_ID`, `VITE_META_PIXEL_ID` (선택)

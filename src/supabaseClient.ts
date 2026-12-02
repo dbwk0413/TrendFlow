@@ -27,31 +27,54 @@ function normalizeEnvValue(
     .trim();
 }
 
-export const supabaseUrl = normalizeEnvValue(
+/*
+ * Supabase 프로젝트 주소와 공개(Publishable) 키
+ *
+ * 이 두 값은 브라우저에 공개되도록 만들어진 값이라 코드에 넣어도 안전합니다.
+ * (데이터 보호는 DB의 RLS 규칙과 서버 함수가 담당)
+ * Vercel 환경변수 값이 틀려 로그인이 막히던 문제를 없애기 위해 코드에 고정했습니다.
+ * 환경변수를 다시 쓰고 싶으면 VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY를
+ * 설정하고 USE_ENV_OVERRIDE를 true로 바꾸세요.
+ *
+ * ⚠️ secret / service_role 키는 절대 여기에 넣지 마세요.
+ */
+const DEFAULT_SUPABASE_URL =
+  "https://hywvovjymjbwaafupoqf.supabase.co";
+
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY =
+  "sb_publishable_dwAIXV9-xzvw9-ty_uRWug_ijHOY2By";
+
+const USE_ENV_OVERRIDE = false;
+
+const envUrl = normalizeEnvValue(
   import.meta.env.VITE_SUPABASE_URL,
   "VITE_SUPABASE_URL"
 ).replace(/\/+$/, "");
 
-export const supabaseAnonKey = normalizeEnvValue(
+const envKey = normalizeEnvValue(
   import.meta.env.VITE_SUPABASE_ANON_KEY,
   "VITE_SUPABASE_ANON_KEY"
 );
 
-if (!supabaseUrl) {
-  throw new Error(
-    "VITE_SUPABASE_URL 환경변수가 없습니다."
-  );
-}
+export const supabaseUrl =
+  USE_ENV_OVERRIDE && envUrl
+    ? envUrl
+    : DEFAULT_SUPABASE_URL;
+
+export const supabaseAnonKey =
+  USE_ENV_OVERRIDE && envKey
+    ? envKey
+    : DEFAULT_SUPABASE_PUBLISHABLE_KEY;
 
 if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supabaseUrl)) {
   throw new Error(
-    "VITE_SUPABASE_URL 형식이 올바르지 않습니다."
+    "Supabase 주소 형식이 올바르지 않습니다."
   );
 }
 
-if (!supabaseAnonKey) {
+if (/service_role|sb_secret_/i.test(supabaseAnonKey)) {
   throw new Error(
-    "VITE_SUPABASE_ANON_KEY 환경변수가 없습니다. (Supabase > Project Settings > API의 anon/publishable key)"
+    "비밀 키(secret/service_role)가 프론트 코드에 들어 있습니다. Publishable 키로 바꾸세요."
   );
 }
 

@@ -75,7 +75,7 @@ export function EvidenceDrawer({
       <p className="tf-drawer-desc">
         <b>{keyword}</b> 관심사는 아래 NAVER
         뉴스 기사에서 추출했어요. 제목과
-        요약은 기사 원문 그대로이고, 링크로
+        요약은 기사 원문 그대로이고 링크로
         직접 확인할 수 있어요.
       </p>
 
@@ -113,7 +113,7 @@ export function EvidenceDrawer({
                   <small>
                     {getHost(article)}
                     {article.pubDate
-                      ? ` · ${formatDate(article.pubDate)}`
+                      ? ` / ${formatDate(article.pubDate)}`
                       : ""}
                   </small>
 

@@ -86,7 +86,7 @@ export function ContentDrawer({
       onClose={onClose}
       labelledBy="tf-content-title"
     >
-      <p className="eyebrow">CONTENT DRAFT · PRO</p>
+      <p className="eyebrow">CONTENT DRAFT / PRO</p>
 
       <h2
         id="tf-content-title"
@@ -97,7 +97,7 @@ export function ContentDrawer({
 
       <p className="tf-drawer-desc">
         근거 기사를 바탕으로 만든 초안이에요.
-        기사에 없는 수치는 넣지 않도록 했지만,
+        기사에 없는 수치는 넣지 않도록 했지만
         게시 전에 사실관계를 꼭 확인해 주세요.
       </p>
 
@@ -126,7 +126,7 @@ export function ContentDrawer({
         <div className="tf-content-sections">
           <section className="tf-content-block">
             <div className="tf-content-head">
-              <strong>① 블로그·브런치 목차</strong>
+              <strong>① 블로그/브런치 목차</strong>
               <CopyButton text={blogToText(content)} />
             </div>
 
@@ -164,7 +164,7 @@ export function ContentDrawer({
             </div>
 
             {content.reels.cta && (
-              <p className="tf-content-cta">CTA · {content.reels.cta}</p>
+              <p className="tf-content-cta">CTA / {content.reels.cta}</p>
             )}
           </section>
 

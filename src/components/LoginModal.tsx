@@ -187,7 +187,7 @@ export function LoginModal({
 
       <p className="tf-modal-desc">
         {reason ??
-          `비회원은 하루 ${USAGE_LIMITS.anonymous}회, 로그인하면 하루 ${USAGE_LIMITS.free}회까지 롱테일 관심사를 분석할 수 있어요.`}
+          `비회원은 하루 ${USAGE_LIMITS.anonymous}회이고 로그인하면 하루 ${USAGE_LIMITS.free}회까지 롱테일 관심사를 분석할 수 있어요.`}
         <br />
         오늘 사용한 횟수는 로그인 후에도
         그대로 이어집니다.
@@ -195,7 +195,7 @@ export function LoginModal({
 
       <p className="tf-login-trial">
         🎁 가입하면 PRO {PRO_TRIAL_HOURS}시간 무료 체험
-        (숨겨진 관심사 전체 · 콘텐츠 초안)
+        (숨겨진 관심사 전체와 콘텐츠 초안)
       </p>
 
       <div className="tf-login-buttons">
@@ -249,7 +249,7 @@ export function LoginModal({
           </strong>
 
           <p>
-            카카오 로그인을 이용하거나, 화면
+            카카오 로그인을 이용하거나 화면
             오른쪽 위 메뉴(··· 또는 ⋮)에서
             ‘외부 브라우저로 열기’를 눌러 주세요.
           </p>

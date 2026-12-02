@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
 import {
   USAGE_LIMITS,
@@ -10,6 +10,10 @@ import {
   isAndroid,
 } from "../inAppBrowser";
 import { track } from "../analytics";
+import {
+  supabaseAnonKey,
+  supabaseUrl,
+} from "../supabaseClient";
 
 const inAppBrowserName =
   getInAppBrowserName();
@@ -68,6 +72,42 @@ function GoogleSymbol() {
   );
 }
 
+/*
+ * Supabase에서 켜 둔 소셜 로그인만 버튼을 활성화.
+ * 꺼진 공급자를 누르면 "provider is not enabled" 오류 화면으로 가기 때문.
+ */
+type ProviderStatus = Record<OAuthProviderName, boolean> | null;
+
+let providerStatusCache: ProviderStatus = null;
+
+async function fetchProviderStatus(): Promise<ProviderStatus> {
+  if (providerStatusCache) {
+    return providerStatusCache;
+  }
+
+  try {
+    const response = await fetch(
+      `${supabaseUrl}/auth/v1/settings`,
+      { headers: { apikey: supabaseAnonKey } }
+    );
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const data = await response.json();
+
+    providerStatusCache = {
+      kakao: Boolean(data?.external?.kakao),
+      google: Boolean(data?.external?.google),
+    };
+
+    return providerStatusCache;
+  } catch {
+    return null;
+  }
+}
+
 export function LoginModal({
   open,
   onClose,
@@ -78,10 +118,34 @@ export function LoginModal({
   const [busyProvider, setBusyProvider] =
     useState<OAuthProviderName | null>(null);
 
+  const [providers, setProviders] =
+    useState<ProviderStatus>(providerStatusCache);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    void fetchProviderStatus().then(setProviders);
+  }, [open]);
+
+  /* 설정을 못 읽으면(null) 막지 않고 시도하게 둠 */
+  const kakaoEnabled = providers?.kakao ?? true;
+  const googleEnabled = providers?.google ?? true;
+  const noProviderReady =
+    providers !== null && !providers.kakao && !providers.google;
+
   async function handleLogin(
     provider: OAuthProviderName
   ) {
     if (busyProvider) {
+      return;
+    }
+
+    if (
+      (provider === "kakao" && !kakaoEnabled) ||
+      (provider === "google" && !googleEnabled)
+    ) {
       return;
     }
 
@@ -132,7 +196,7 @@ export function LoginModal({
         <button
           type="button"
           className="tf-login-kakao"
-          disabled={Boolean(busyProvider)}
+          disabled={Boolean(busyProvider) || !kakaoEnabled}
           onClick={() => {
             void handleLogin("kakao");
           }}
@@ -140,9 +204,11 @@ export function LoginModal({
           <KakaoSymbol />
 
           <span>
-            {busyProvider === "kakao"
-              ? "카카오로 이동 중..."
-              : "카카오 로그인"}
+            {!kakaoEnabled
+              ? "카카오 로그인 (준비 중)"
+              : busyProvider === "kakao"
+                ? "카카오로 이동 중..."
+                : "카카오 로그인"}
           </span>
         </button>
 
@@ -151,7 +217,7 @@ export function LoginModal({
           <button
             type="button"
             className="tf-login-google"
-            disabled={Boolean(busyProvider)}
+            disabled={Boolean(busyProvider) || !googleEnabled}
             onClick={() => {
               void handleLogin("google");
             }}
@@ -159,9 +225,11 @@ export function LoginModal({
             <GoogleSymbol />
 
             <span>
-              {busyProvider === "google"
-                ? "Google로 이동 중..."
-                : "Google 계정으로 로그인"}
+              {!googleEnabled
+                ? "Google 로그인 (준비 중)"
+                : busyProvider === "google"
+                  ? "Google로 이동 중..."
+                  : "Google 계정으로 로그인"}
             </span>
           </button>
         )}
@@ -189,6 +257,15 @@ export function LoginModal({
             </a>
           )}
         </div>
+      )}
+
+      {noProviderReady && (
+        <p className="tf-modal-desc">
+          로그인 기능을 준비하고 있어요. 그동안
+          비회원으로 하루{" "}
+          {USAGE_LIMITS.anonymous}회 분석할 수
+          있어요.
+        </p>
       )}
 
       {error && (

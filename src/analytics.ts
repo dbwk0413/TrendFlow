@@ -48,7 +48,12 @@ export type AnalyticsEvent =
   | "landing_cta_clicked"
   | "section_viewed"
   | "sample_interacted"
-  | "alert_subscribed";
+  | "alert_subscribed"
+  | "combo_word_added"
+  | "trend_compared"
+  | "combo_basket_copied"
+  | "combo_basket_removed"
+  | "tab_viewed";
 
 type EventParams = Record<
   string,

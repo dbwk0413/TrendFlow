@@ -12,12 +12,27 @@
 
 다시 열기 전에 할 일: 네이버의 서면 답변 확인 / 유료 요소(가격 구독 잠금 카드) 제거
 
+### 직접 만들어 보기 (실제 동작)
+
+사용자가 씨앗 키워드에 범주(형태 / 대상 / 상황 / 문제 / 해결책) 단어를 붙여 롱테일을 직접 조합하고
+`compare-trends` 함수로 네이버 데이터랩 최근 12주 검색 추이를 비교합니다. **AI를 쓰지 않습니다.**
+
+| 항목 | 내용 |
+|---|---|
+| 판정 | 최근 6주 평균과 이전 6주 평균의 변화율. +15% 이상 상승 / -15% 이하 하락 / 그 사이 변화 적음 / 값이 없으면 검색 신호 약함 |
+| 한도 | 접속 IP 해시당 하루 20회 (`TREND_COMPARE_IP_DAILY`) / 전체 하루 300회 (`TREND_COMPARE_GLOBAL_DAILY`) |
+| 끄기 | Supabase Secrets `TREND_COMPARE_ENABLED=false` |
+| 기록 | `trend_compare_usage` 표에 IP 해시와 날짜별 횟수만 저장. 이틀 지난 기록은 자동 삭제 |
+| 이벤트 | `combo_word_added` (category custom) / `trend_compared` (count up_count weak_count) / `combo_basket_copied` (count) |
+
+배포: `supabase/migrations/20261202040000_trend_compare.sql` 실행 후 `npx supabase functions deploy compare-trends`
+
 ### 랜딩 측정 이벤트 (GA4)
 
 | 이벤트 | 파라미터 | 의미 |
 |---|---|---|
-| `section_viewed` | `section` (why / how / demo / design / alert) | 섹션 도달 (스크롤 퍼널) |
-| `landing_cta_clicked` | `cta` (hero_demo / hero_github / github_header) | 버튼 클릭 |
+| `section_viewed` | `section` (why / how / demo / build / design / alert) | 섹션 도달 (스크롤 퍼널) |
+| `landing_cta_clicked` | `cta` (hero_build / hero_demo / hero_github / github_header) | 버튼 클릭 |
 | `sample_interacted` | `action` (drill / filter) `depth` `category` | 예시 체험 |
 | `alert_subscribed` | `source` | 재개 알림 신청 (Meta `Lead`) |
 
@@ -105,11 +120,12 @@ select topic, count(*) from public.watch_topics group by 1 order by 2 desc limit
 GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다. DB와 Edge Function은 따로 반영해야 합니다.
 아래 순서로 하면 서비스가 멈추는 시간 없이 바뀝니다.
 
-1. **DB 마이그레이션 적용** (파일 이름 순서대로 3개)
+1. **DB 마이그레이션 적용** (파일 이름 순서대로 4개)
    - Supabase 대시보드 > SQL Editor에 아래 두 파일을 순서대로 붙여넣고 각각 Run
      1. `supabase/migrations/20261202000000_auth_usage.sql`
      2. `supabase/migrations/20261202010000_growth.sql`
      3. `supabase/migrations/20261202030000_launch_alerts.sql` (랜딩 알림 신청)
+     4. `supabase/migrations/20261202040000_trend_compare.sql` (직접 만들어 보기 사용량)
    - 또는 CLI: `npx supabase link --project-ref <프로젝트 ref>` 후 `npx supabase db push`
 2. **Supabase 대시보드 설정** (아래 "Supabase 대시보드 설정" 참고 — 최소한 Anonymous sign-ins는 켜야 함)
 3. **Vercel 환경변수 확인**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (필수), `VITE_GA4_ID`, `VITE_META_PIXEL_ID` (선택)

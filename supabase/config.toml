@@ -10,3 +10,7 @@ verify_jwt = false
 [functions.verify-keywords]
 # 함수 안에서 토큰 검증 + PRO 확인
 verify_jwt = false
+
+[functions.compare-trends]
+# 로그인 없이 쓰는 공개 함수. 남용 방지는 함수 안에서 IP 해시 기반 하루 한도와 전체 일일 상한으로 처리
+verify_jwt = false

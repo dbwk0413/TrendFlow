@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { track } from "./analytics";
+import { ComboBuilder } from "./ComboBuilder";
 
 /*
  * 포트폴리오 랜딩
@@ -158,7 +159,7 @@ const DESIGN_POINTS = [
   },
   {
     title: "약관 리스크 대응",
-    body: "네이버 검색 API 약관 개정을 확인한 뒤 공개 분석을 바로 멈추고 서버 스위치 하나로 다시 열 수 있게 바꿨습니다.",
+    body: "네이버 검색 API 약관 개정을 확인한 뒤 AI 공개 분석을 멈추고 사용자가 직접 조합하고 데이터랩으로 검증하는 구조로 다시 설계했습니다.",
   },
 ];
 
@@ -516,6 +517,7 @@ export function Landing() {
   const whyRef = useSectionView("why");
   const howRef = useSectionView("how");
   const demoRef = useSectionView("demo");
+  const buildRef = useSectionView("build");
   const designRef = useSectionView("design");
   const alertRef = useSectionView("alert");
 
@@ -564,19 +566,29 @@ export function Landing() {
 
           <p className="lp-status">
             <span aria-hidden="true" />
-            실시간 분석은 네이버 검색 API 이용 조건을 확인하는 동안 잠시
-            닫아 두었습니다
+            AI 자동 추출은 네이버 이용 조건을 확인하는 동안 예시로 보여드리고
+            직접 조합한 키워드의 검색 추이 비교는 실제로 동작합니다
           </p>
 
           <div className="lp-hero-cta">
             <a
               className="lp-btn is-primary"
+              href="#build"
+              onClick={() => {
+                cta("hero_build");
+              }}
+            >
+              직접 조합해 보기
+            </a>
+
+            <a
+              className="lp-btn"
               href="#demo"
               onClick={() => {
                 cta("hero_demo");
               }}
             >
-              작동 예시 보기
+              AI 추출 예시 보기
             </a>
 
             <a
@@ -659,12 +671,28 @@ export function Landing() {
           id="demo"
         >
           <p className="lp-eyebrow">DEMO</p>
-          <h2>결과 화면 예시</h2>
+          <h2>AI 추출 결과 예시</h2>
           <p className="lp-sub">
             범주 칩을 누르거나 첫 번째 후보의 더 파고들기를 눌러 보세요.
           </p>
 
           <SampleDemo />
+        </section>
+
+        <section
+          ref={buildRef}
+          className="lp-section"
+          id="build"
+        >
+          <p className="lp-eyebrow">TRY IT</p>
+          <h2>직접 만들어 보기</h2>
+          <p className="lp-sub">
+            씨앗 키워드에 범주별 단어를 붙여 롱테일을 직접 만들고 네이버
+            데이터랩 검색 추이로 바로 비교해 보세요. 이 기능은 AI를 쓰지
+            않습니다.
+          </p>
+
+          <ComboBuilder />
         </section>
 
         <section
@@ -713,8 +741,13 @@ export function Landing() {
 
       <footer className="lp-footer">
         <p>
-          이 페이지는 네이버 API를 호출하지 않습니다. 화면의 분석 결과는
-          모두 예시 데이터입니다.
+          AI 추출 결과는 모두 예시 데이터입니다. 직접 만들어 보기의 검색 추이
+          비교만 네이버 데이터랩 API를 사용하며 AI에 네이버 데이터를 넣지
+          않습니다.
+        </p>
+        <p>
+          검색 추이 비교 횟수를 제한하기 위해 접속 IP를 원래 값으로 되돌릴 수
+          없는 형태로 바꿔 하루 동안만 사용하고 이틀 뒤 지웁니다.
         </p>
         <p>© 2026 손유진 / TrendFlow</p>
       </footer>

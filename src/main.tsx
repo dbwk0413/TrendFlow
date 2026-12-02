@@ -1,50 +1,21 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import "./gnb.css";
+import {
+  supabaseAnonKey,
+  supabaseUrl,
+} from "./supabaseClient";
+import { useAuth } from "./useAuth";
+import { Header } from "./components/Header";
+import { LoginModal } from "./components/LoginModal";
+import { PlanModal } from "./components/PlanModal";
+import { USAGE_LIMITS } from "./usageConfig";
 
-function normalizeEnvValue(
-  value: unknown,
-  variableName: string
-) {
-  let normalized = String(value ?? "");
-  const prefix = `${variableName}=`;
-
-  normalized = normalized.trim();
-
-  if (normalized.startsWith(prefix)) {
-    normalized = normalized.slice(prefix.length);
-  }
-
-  if (
-    (normalized.startsWith('"') &&
-      normalized.endsWith('"')) ||
-    (normalized.startsWith("'") &&
-      normalized.endsWith("'"))
-  ) {
-    normalized = normalized.slice(1, -1);
-  }
-
-  return normalized
-    .replace(/[\u0000-\u001F\u007F-\u009F]/g, "")
-    .trim();
-}
-
-const supabaseUrl = normalizeEnvValue(
-  import.meta.env.VITE_SUPABASE_URL,
-  "VITE_SUPABASE_URL"
-).replace(/\/+$/, "");
-
-if (!supabaseUrl) {
-  throw new Error(
-    "VITE_SUPABASE_URL 환경변수가 없습니다."
-  );
-}
-
-if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supabaseUrl)) {
-  throw new Error(
-    "VITE_SUPABASE_URL 형식이 올바르지 않습니다."
-  );
-}
+/*
+ * 서버가 하루 한도 초과(429)를 돌려줬을 때
+ */
+class UsageLimitError extends Error {}
 
 
 function cleanText(text?: string) {
@@ -95,6 +66,59 @@ function getArticleHost(article: Article) {
 }
 
 function App() {
+  const auth = useAuth();
+
+  const [loginOpen, setLoginOpen] =
+    useState(false);
+
+  const [loginReason, setLoginReason] =
+    useState<string | undefined>();
+
+  const [planOpen, setPlanOpen] =
+    useState(false);
+
+  const [planReason, setPlanReason] =
+    useState<string | undefined>();
+
+  const openLogin = useCallback(
+    (reason?: string) => {
+      setPlanOpen(false);
+      setLoginReason(reason);
+      setLoginOpen(true);
+    },
+    []
+  );
+
+  const openPlans = useCallback(
+    (reason?: string) => {
+      setLoginOpen(false);
+      setPlanReason(reason);
+      setPlanOpen(true);
+    },
+    []
+  );
+
+  /*
+   * 횟수 소진 시: 비회원 → 로그인, 무료 회원 → 요금제
+   */
+  const openUpgrade = useCallback(() => {
+    if (auth.isAnonymous || !auth.user) {
+      openLogin(
+        `오늘 비회원 분석 ${USAGE_LIMITS.anonymous}회를 모두 사용했어요. 로그인하면 하루 ${USAGE_LIMITS.free}회까지 분석할 수 있어요.`
+      );
+      return;
+    }
+
+    openPlans(
+      `오늘 무료 분석 ${USAGE_LIMITS.free}회를 모두 사용했어요. 횟수는 매일 자정(한국시간)에 초기화돼요.`
+    );
+  }, [
+    auth.isAnonymous,
+    auth.user,
+    openLogin,
+    openPlans,
+  ]);
+
   const [query, setQuery] = useState("생성형 AI");
   const [searchedQuery, setSearchedQuery] = useState("");
 
@@ -136,6 +160,29 @@ function App() {
     const keyword = query.trim();
 
     if (!keyword || loading) {
+      return;
+    }
+
+    const accessToken =
+      auth.session?.access_token;
+
+    if (!accessToken) {
+      setError(
+        auth.authError ||
+          "세션을 준비하고 있어요. 잠시 후 다시 시도해 주세요."
+      );
+      return;
+    }
+
+    /*
+     * 화면 기준으로 이미 소진됐으면 요청하지 않고 안내
+     * (실제 차단은 서버가 다시 확인)
+     */
+    if (
+      auth.usage &&
+      auth.usage.remaining <= 0
+    ) {
+      openUpgrade();
       return;
     }
 
@@ -233,6 +280,8 @@ function App() {
 
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+            apikey: supabaseAnonKey,
           },
 
           body: JSON.stringify({
@@ -254,9 +303,21 @@ function App() {
           );
         }
 
+        if (parsedData?.usage) {
+          auth.setUsage(parsedData.usage);
+        }
+
+        if (response.status === 429) {
+          throw new UsageLimitError(
+            parsedData?.message ||
+              "오늘 분석 횟수를 모두 사용했어요."
+          );
+        }
+
         if (!response.ok) {
           throw new Error(
-            parsedData?.error ||
+            parsedData?.message ||
+              parsedData?.error ||
               `Edge Function 요청 실패 (${response.status})`
           );
         }
@@ -344,7 +405,10 @@ function App() {
 
       console.error(err);
 
-      if (
+      if (err instanceof UsageLimitError) {
+        setError(err.message);
+        openUpgrade();
+      } else if (
         err instanceof TypeError &&
         err.message.includes("Invalid value")
       ) {
@@ -358,6 +422,13 @@ function App() {
           "분석 중 오류가 발생했습니다."
         );
       }
+
+      /*
+       * 실패 시 서버가 횟수를 되돌리므로 배지도 다시 맞춤
+       */
+      if (!(err instanceof UsageLimitError)) {
+        void auth.refreshUsage();
+      }
     } finally {
       window.clearInterval(
         progressTimer
@@ -368,14 +439,40 @@ function App() {
   }
 
   return (
-    <main>
-      <nav>
-        <strong>TrendFlow</strong>
+    <>
+    <Header
+      user={auth.user}
+      isAnonymous={auth.isAnonymous}
+      authReady={auth.authReady}
+      usage={auth.usage}
+      usageError={auth.usageError}
+      onLoginClick={() => {
+        openLogin();
+      }}
+      onSubscribeClick={() => {
+        openPlans();
+      }}
+      onBadgeClick={() => {
+        if (
+          auth.usage &&
+          auth.usage.remaining <= 0
+        ) {
+          openUpgrade();
+        } else if (
+          auth.isAnonymous ||
+          !auth.user
+        ) {
+          openLogin();
+        } else {
+          openPlans();
+        }
+      }}
+      onLogout={() => {
+        void auth.logout();
+      }}
+    />
 
-        <span>
-          SonYujin Trend Flow Project
-        </span>
-      </nav>
+    <main>
 
       <section className="hero">
         <p className="eyebrow">
@@ -1020,6 +1117,35 @@ function App() {
         </section>
       )}
     </main>
+
+    <LoginModal
+      open={loginOpen}
+      onClose={() => {
+        setLoginOpen(false);
+      }}
+      onLogin={auth.login}
+      reason={loginReason}
+      error={auth.authError}
+    />
+
+    <PlanModal
+      open={planOpen}
+      onClose={() => {
+        setPlanOpen(false);
+      }}
+      plan={auth.usage?.plan ?? null}
+      isAnonymous={
+        auth.isAnonymous || !auth.user
+      }
+      reason={planReason}
+      onRequireLogin={() => {
+        openLogin(
+          "출시 알림은 로그인한 회원에게 보내드려요."
+        );
+      }}
+      onJoinWaitlist={auth.joinWaitlist}
+    />
+    </>
   );
 }
 

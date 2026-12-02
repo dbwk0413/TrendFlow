@@ -1,5 +1,7 @@
 // @ts-nocheck
 
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -19,6 +21,136 @@ const CLOVA_CHAT_URL =
 
 const CLOVA_EMBEDDING_URL =
   "https://clovastudio.stream.ntruss.com/v1/api-tools/embedding/v2";
+
+
+/* =========================================================
+   Auth & Daily Usage
+
+   - verify_jwt는 config.toml에서 false로 두고,
+     여기서 사용자 토큰을 직접 검증합니다.
+     (익명 로그인 사용자도 정상 JWT를 가집니다)
+   - 1회 = 분석 요청 1번. 분석 전에 1회를 예약(차감)하고,
+     분석이 실패하면 되돌립니다(refund).
+   - 한도 값의 기준은 DB 함수 public.usage_limit() 입니다.
+========================================================= */
+
+function jsonResponse(body, status = 200) {
+  return Response.json(body, {
+    status,
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json",
+    },
+  });
+}
+
+
+function getAdminClient() {
+  const supabaseUrl =
+    Deno.env.get("SUPABASE_URL");
+
+  const serviceRoleKey =
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error(
+      "Supabase 서버 환경변수(SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY)가 없습니다."
+    );
+  }
+
+  return createClient(
+    supabaseUrl,
+    serviceRoleKey,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    }
+  );
+}
+
+
+async function getRequestUser(req, admin) {
+  const authHeader =
+    req.headers.get("Authorization") ?? "";
+
+  const token =
+    authHeader.replace(/^Bearer\s+/i, "").trim();
+
+  if (!token) {
+    return null;
+  }
+
+  const { data, error } =
+    await admin.auth.getUser(token);
+
+  if (error || !data?.user) {
+    return null;
+  }
+
+  return data.user;
+}
+
+
+async function consumeUsage(admin, user) {
+  const { data, error } =
+    await admin.rpc(
+      "consume_usage",
+      {
+        p_user_id: user.id,
+        p_is_anonymous: Boolean(user.is_anonymous),
+      }
+    );
+
+  if (error) {
+    throw new Error(
+      `사용량 확인 실패: ${error.message}`
+    );
+  }
+
+  const row =
+    Array.isArray(data) ? data[0] : data;
+
+  if (!row) {
+    throw new Error(
+      "사용량 정보를 받지 못했습니다."
+    );
+  }
+
+  return row;
+}
+
+
+async function refundUsage(admin, reservation) {
+  try {
+    await admin.rpc(
+      "refund_usage",
+      {
+        p_user_id: reservation.userId,
+        p_usage_date: reservation.usageDate,
+      }
+    );
+  } catch (refundError) {
+    console.error(
+      "사용량 환불 실패:",
+      refundError
+    );
+  }
+}
+
+
+function toUsagePayload(row, remainingOverride) {
+  const remaining =
+    remainingOverride ?? row.remaining;
+
+  return {
+    used: row.usage_limit - remaining,
+    limit: row.usage_limit,
+    remaining,
+    plan: row.plan,
+  };
+}
 
 
 /* =========================================================
@@ -318,6 +450,13 @@ Deno.serve(async (req) => {
   }
 
 
+  /*
+   * 분석 실패 시 되돌릴 사용량 예약 정보
+   */
+  let admin = null;
+  let reservation = null;
+
+
   try {
 
     /* -----------------------------------------------------
@@ -382,6 +521,61 @@ Deno.serve(async (req) => {
         "CLOVA API 키가 없습니다."
       );
     }
+
+
+    /* -----------------------------------------------------
+       Auth & Usage
+    ----------------------------------------------------- */
+
+    admin =
+      getAdminClient();
+
+    const user =
+      await getRequestUser(
+        req,
+        admin
+      );
+
+    if (!user) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "AUTH_REQUIRED",
+          message:
+            "세션이 만료되었습니다. 페이지를 새로고침해 주세요.",
+        },
+        401
+      );
+    }
+
+    const usageRow =
+      await consumeUsage(
+        admin,
+        user
+      );
+
+    if (!usageRow.allowed) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "LIMIT_EXCEEDED",
+          message:
+            "오늘 분석 횟수를 모두 사용했어요.",
+          usage:
+            toUsagePayload(
+              usageRow,
+              0
+            ),
+        },
+        429
+      );
+    }
+
+    reservation = {
+      userId: user.id,
+      usageDate: usageRow.usage_date,
+      row: usageRow,
+    };
 
 
     /* =====================================================
@@ -487,12 +681,31 @@ Deno.serve(async (req) => {
     if (
       articles.length === 0
     ) {
+      /*
+       * 기사가 없으면 CLOVA 분석을 하지 않으므로
+       * 이번 요청은 횟수에서 차감하지 않습니다.
+       */
+      await refundUsage(
+        admin,
+        reservation
+      );
+
+      const refundedRow =
+        reservation.row;
+
+      reservation = null;
+
       return Response.json(
         {
           ok: true,
           query,
           articles: [],
           interests: [],
+          usage:
+            toUsagePayload(
+              refundedRow,
+              refundedRow.remaining + 1
+            ),
         },
         {
           headers: {
@@ -1282,6 +1495,11 @@ ${article.description}
           semanticScore:
             "topic similarity 40% + evidence similarity 60%",
         },
+
+        usage:
+          toUsagePayload(
+            reservation.row
+          ),
       },
 
       {
@@ -1298,6 +1516,19 @@ ${article.description}
   } catch (error) {
 
     console.error(error);
+
+
+    /*
+     * 분석이 실패하면 예약한 1회를 되돌림
+     */
+    if (admin && reservation) {
+      await refundUsage(
+        admin,
+        reservation
+      );
+
+      reservation = null;
+    }
 
 
     return Response.json(

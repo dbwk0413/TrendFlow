@@ -51,6 +51,25 @@ NAVER Client ID/Secret, CLOVA API Key는 프론트 `.env`가 아니라 Supabase 
 
 배포: `npx supabase functions deploy analyze-trend` / `npx supabase functions deploy verify-keywords`
 
+### PRO 24시간 체험 (가입 보상)
+
+| 항목 | 내용 |
+|---|---|
+| 대상 | 로그인 회원, 계정당 1회 (비회원은 "가입하고 체험하기" → 로그인 후 자동 시작) |
+| 기간 · 한도 | 24시간, 하루 20회 분석 (`usage_limit('trial')`) |
+| 열리는 기능 | 숨겨진 관심사 전체, 3단계 파고들기, 콘텐츠 초안, 바구니 검증 |
+| 판정 | DB `effective_plan()` → `pro` / `trial` / `free` / `anonymous`. 세 Edge Function 모두 이 값으로 PRO 여부 판단 |
+| 시작 | `start_pro_trial('signup')` (그 외 source는 거부. 리워드 광고 연동 시 `rewarded_ad` 허용 예정) |
+| 이벤트 | `trial_started` (Meta: `StartTrial`) |
+
+체험 현황 SQL:
+
+```sql
+select count(*) filter (where trial_used_at is not null) as trial_users,
+       count(*) filter (where pro_trial_until > now()) as trial_active
+from public.profiles;
+```
+
 ### 이벤트 측정 (GA4 · Meta Pixel)
 Vercel 환경변수에 `VITE_GA4_ID`, `VITE_META_PIXEL_ID`를 넣으면 켜집니다 (비우면 꺼짐).
 
@@ -59,6 +78,7 @@ Vercel 환경변수에 `VITE_GA4_ID`, `VITE_META_PIXEL_ID`를 넣으면 켜집�
 | `search_executed` | 분석 시작 | `Search` (표준) |
 | `paywall_clicked` | 잠금 카드·PRO 기능·구독 버튼 클릭 (`source` 파라미터로 구분) | `PaywallClicked` (맞춤) |
 | `subscribe_completed` | 얼리버드 사전 신청 완료 | `Lead` (표준) — 결제 연동 후 `Subscribe`로 변경 |
+| `trial_started` | PRO 24시간 체험 시작 (`source`로 진입 경로 구분) | `StartTrial` (표준) |
 | `limit_reached`, `login_started`, `evidence_opened`, `content_generated`, `watch_topic_registered` | 보조 지표 | 맞춤 이벤트 |
 
 검색어 원문은 외부로 보내지 않습니다(`query_length`만 전송).
@@ -76,10 +96,11 @@ select topic, count(*) from public.watch_topics group by 1 order by 2 desc limit
 GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다. DB와 Edge Function은 따로 반영해야 합니다.
 아래 순서로 하면 서비스가 멈추는 시간 없이 바뀝니다.
 
-1. **DB 마이그레이션 적용** (파일 이름 순서대로 2개)
+1. **DB 마이그레이션 적용** (파일 이름 순서대로 3개)
    - Supabase 대시보드 > SQL Editor에 아래 두 파일을 순서대로 붙여넣고 각각 Run
      1. `supabase/migrations/20261202000000_auth_usage.sql`
      2. `supabase/migrations/20261202010000_growth.sql`
+     3. `supabase/migrations/20261202020000_pro_trial.sql` (함수 배포 **전에** 실행. 함수가 `effective_plan()`을 호출함)
    - 또는 CLI: `npx supabase link --project-ref <프로젝트 ref>` 후 `npx supabase db push`
 2. **Supabase 대시보드 설정** (아래 "Supabase 대시보드 설정" 참고 — 최소한 Anonymous sign-ins는 켜야 함)
 3. **Vercel 환경변수 확인**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (필수), `VITE_GA4_ID`, `VITE_META_PIXEL_ID` (선택)

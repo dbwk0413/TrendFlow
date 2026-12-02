@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
 import {
   PRO_MONTHLY_PRICE,
+  PRO_TRIAL_HOURS,
   USAGE_LIMITS,
   type UsagePlan,
 } from "../usageConfig";
@@ -25,6 +26,12 @@ type PlanModalProps = {
   onJoinWaitlist: (
     survey: WaitlistSurvey
   ) => Promise<void>;
+  /* 아직 PRO 체험을 쓰지 않은 회원인지 */
+  trialAvailable?: boolean;
+  trialUntil?: string | null;
+  onStartTrial?: () => Promise<void>;
+  /* 비회원이 체험을 누르면 로그인으로 (없으면 onRequireLogin) */
+  onRequireLoginForTrial?: () => void;
 };
 
 type Step =
@@ -110,7 +117,53 @@ export function PlanModal({
   source,
   onRequireLogin,
   onJoinWaitlist,
+  trialAvailable = false,
+  trialUntil,
+  onStartTrial,
+  onRequireLoginForTrial,
 }: PlanModalProps) {
+  const [trialStarting, setTrialStarting] =
+    useState(false);
+
+  const [trialError, setTrialError] =
+    useState("");
+
+  /* 비회원은 가입하면 체험 가능, 회원은 아직 안 썼을 때만 */
+  const canOfferTrial =
+    Boolean(onStartTrial) &&
+    plan !== "pro" &&
+    plan !== "trial" &&
+    (isAnonymous || trialAvailable);
+
+  async function handleTrial() {
+    if (isAnonymous) {
+      (onRequireLoginForTrial ?? onRequireLogin)();
+      return;
+    }
+
+    if (!onStartTrial) {
+      return;
+    }
+
+    setTrialStarting(true);
+    setTrialError("");
+
+    try {
+      await onStartTrial();
+      onClose();
+    } catch (error) {
+      console.error(error);
+
+      setTrialError(
+        error instanceof Error &&
+          /already used/i.test(error.message)
+          ? "PRO 체험은 계정당 한 번만 쓸 수 있어요."
+          : "체험을 시작하지 못했습니다. 잠시 후 다시 시도해 주세요."
+      );
+    } finally {
+      setTrialStarting(false);
+    }
+  }
   const [step, setStep] =
     useState<Step>("plans");
 
@@ -134,6 +187,7 @@ export function PlanModal({
     }
 
     setSubmitError("");
+    setTrialError("");
     setStep((current) =>
       current === "done" ? "done" : "plans"
     );
@@ -218,6 +272,66 @@ export function PlanModal({
               "무료로 매일 1위 관심사를 확인하고, 더 필요할 때 PRO로 전체 신호와 콘텐츠 초안까지 받아보세요."}
           </p>
 
+          {canOfferTrial && (
+            <div className="tf-trial-box">
+              <div>
+                <strong>
+                  {isAnonymous
+                    ? `가입하면 PRO ${PRO_TRIAL_HOURS}시간 무료 체험`
+                    : `PRO ${PRO_TRIAL_HOURS}시간 무료 체험`}
+                </strong>
+                <p>
+                  숨겨진 관심사 전체 · 3단계 파고들기 ·
+                  콘텐츠 초안 · 키워드 검증을 하루{" "}
+                  {USAGE_LIMITS.trial}회까지 써 보세요.
+                  카드 등록 없이, 끝나면 자동으로 무료로
+                  돌아가요.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="tf-btn tf-btn-primary"
+                disabled={trialStarting}
+                onClick={() => {
+                  void handleTrial();
+                }}
+              >
+                {trialStarting
+                  ? "시작하는 중..."
+                  : isAnonymous
+                    ? "가입하고 체험하기"
+                    : "지금 체험 시작"}
+              </button>
+            </div>
+          )}
+
+          {trialError && (
+            <p
+              className="tf-modal-error"
+              role="alert"
+            >
+              {trialError}
+            </p>
+          )}
+
+          {plan === "trial" && trialUntil && (
+            <p className="tf-trial-note">
+              PRO 체험 중이에요.{" "}
+              {new Date(trialUntil).toLocaleString(
+                "ko-KR",
+                {
+                  timeZone: "Asia/Seoul",
+                  month: "numeric",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                }
+              )}
+              에 무료 플랜으로 돌아가요.
+            </p>
+          )}
+
           <div className="tf-plan-grid">
             <div
               className={[
@@ -274,7 +388,9 @@ export function PlanModal({
                 <span className="tf-plan-chip is-dark">
                   {plan === "pro"
                     ? "현재 이용 중"
-                    : "얼리버드 모집"}
+                    : plan === "trial"
+                      ? "체험 중"
+                      : "얼리버드 모집"}
                 </span>
               </div>
 

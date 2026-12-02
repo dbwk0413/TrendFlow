@@ -1060,3 +1060,87 @@
 main {
     padding-bottom: 120px;
 }
+
+/* ---------- PRO 체험 ---------- */
+.tf-trial-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid #c7d2fe;
+  border-radius: 14px;
+  background: #eef2ff;
+}
+
+.tf-trial-box strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+
+.tf-trial-box p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.tf-trial-box .tf-btn {
+  flex-shrink: 0;
+}
+
+.tf-trial-note {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f1f5f9;
+  font-size: 13px;
+  color: #334155;
+}
+
+.tf-usage.is-trial {
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+}
+
+.tf-paywall-trial {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #4338ca;
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .tf-trial-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.tf-login-trial {
+  margin: -4px 0 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tf-global-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 88px;
+  z-index: 60;
+  max-width: min(92vw, 520px);
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: #1e1b4b;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  transform: translateX(-50%);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25);
+}

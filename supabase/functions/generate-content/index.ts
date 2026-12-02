@@ -265,13 +265,13 @@ Deno.serve(async (req) => {
       );
     }
 
-    const { data: profile } = await admin
-      .from("profiles")
-      .select("plan")
-      .eq("id", user.id)
-      .maybeSingle();
+    /* PRO 또는 PRO 체험 중인지 확인 */
+    const { data: effectivePlan } = await admin.rpc("effective_plan", {
+      p_user_id: user.id,
+      p_is_anonymous: Boolean(user.is_anonymous),
+    });
 
-    if (user.is_anonymous || profile?.plan !== "pro") {
+    if (effectivePlan !== "pro" && effectivePlan !== "trial") {
       return jsonResponse(
         {
           ok: false,

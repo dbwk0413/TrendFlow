@@ -7,8 +7,12 @@
 export const USAGE_LIMITS = {
   anonymous: 3,
   free: 5,
+  trial: 20, // PRO 체험 중 하루 한도
   pro: 100, // 공정사용 상한. 화면에는 숫자로 노출하지 않음
 } as const;
+
+/* 회원 PRO 체험 시간 (DB 함수 start_pro_trial과 맞출 것) */
+export const PRO_TRIAL_HOURS = 24;
 
 export const PRO_MONTHLY_PRICE = 4700;
 
@@ -23,6 +27,7 @@ export const DRILL_DEPTH_LIMIT = {
 export type UsagePlan =
   | "anonymous"
   | "free"
+  | "trial"
   | "pro";
 
 export type UsageStatus = {
@@ -30,7 +35,16 @@ export type UsageStatus = {
   limit: number;
   remaining: number;
   plan: UsagePlan;
+  /* PRO 체험 종료 시각 (체험 중일 때만) */
+  trialUntil?: string | null;
+  /* 아직 체험을 쓰지 않은 회원인지 */
+  trialAvailable?: boolean;
 };
+
+/* PRO 기능을 쓸 수 있는 상태인지 (PRO 또는 체험 중) */
+export function isProPlan(plan?: UsagePlan | null) {
+  return plan === "pro" || plan === "trial";
+}
 
 export type OAuthProviderName =
   | "kakao"

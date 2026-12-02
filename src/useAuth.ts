@@ -73,8 +73,23 @@ export function useAuth() {
   const [authError, setAuthError] =
     useState("");
 
-  const [usage, setUsage] =
+  const [usage, setUsageState] =
     useState<UsageStatus | null>(null);
+
+  /*
+   * 분석 응답의 usage에는 체험 정보가 없으므로
+   * 기존 체험 정보는 유지하면서 숫자만 갱신
+   */
+  const setUsage = useCallback(
+    (next: UsageStatus | null) => {
+      setUsageState((previous) =>
+        next && previous
+          ? { ...previous, ...next }
+          : next
+      );
+    },
+    []
+  );
 
   const [usageError, setUsageError] =
     useState("");
@@ -226,11 +241,13 @@ export function useAuth() {
 
       setUsageError("");
 
-      setUsage({
+      setUsageState({
         used: row.used,
         limit: row.usage_limit,
         remaining: row.remaining,
         plan: row.plan,
+        trialUntil: row.trial_until ?? null,
+        trialAvailable: Boolean(row.trial_available),
       });
     }, []);
 
@@ -331,6 +348,24 @@ export function useAuth() {
   );
 
   /*
+   * 회원 PRO 체험 시작 (계정당 1회)
+   */
+  const startTrial = useCallback(async () => {
+    const { data, error } = await supabase.rpc(
+      "start_pro_trial",
+      { p_source: "signup" }
+    );
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    await refreshUsage();
+
+    return String(data ?? "");
+  }, [refreshUsage]);
+
+  /*
    * 관심 주제 등록 (주간 리포트 사전 등록). 등록된 주제 수를 반환
    */
   const registerWatchTopic = useCallback(
@@ -364,5 +399,6 @@ export function useAuth() {
     logout,
     joinWaitlist,
     registerWatchTopic,
+    startTrial,
   };
 }

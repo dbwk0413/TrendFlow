@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 import "./gnb.css";
@@ -14,8 +14,42 @@ import { PlanModal } from "./components/PlanModal";
 import {
   DRILL_DEPTH_LIMIT,
   PRO_MONTHLY_PRICE,
+  PRO_TRIAL_HOURS,
   USAGE_LIMITS,
+  isProPlan,
 } from "./usageConfig";
+
+/* 비회원이 "가입하고 체험하기"를 누른 뒤 로그인하면 체험을 자동 시작 */
+const PENDING_TRIAL_KEY = "trendflow:pending-trial";
+const PENDING_TRIAL_TTL_MS = 30 * 60 * 1000;
+
+function markPendingTrial() {
+  try {
+    sessionStorage.setItem(
+      PENDING_TRIAL_KEY,
+      String(Date.now())
+    );
+  } catch {
+    /* 저장소를 못 쓰면 수동으로 다시 누르면 됨 */
+  }
+}
+
+function takePendingTrial() {
+  try {
+    const raw = sessionStorage.getItem(
+      PENDING_TRIAL_KEY
+    );
+
+    sessionStorage.removeItem(PENDING_TRIAL_KEY);
+
+    return (
+      raw !== null &&
+      Date.now() - Number(raw) < PENDING_TRIAL_TTL_MS
+    );
+  } catch {
+    return false;
+  }
+}
 import { useBasket } from "./useBasket";
 import {
   BasketDrawer,
@@ -101,6 +135,18 @@ function getArticleHost(article: Article) {
 function App() {
   const auth = useAuth();
 
+  /* PRO 또는 PRO 체험 중 */
+  const isPro = isProPlan(auth.usage?.plan);
+
+  /* 체험을 제안할 수 있는 상태 (비회원은 가입 후 체험) */
+  const isGuest = auth.isAnonymous || !auth.user;
+  const canOfferTrial =
+    !isPro &&
+    (isGuest || Boolean(auth.usage?.trialAvailable));
+
+  const [trialNotice, setTrialNotice] =
+    useState("");
+
   const [loginOpen, setLoginOpen] =
     useState(false);
 
@@ -185,15 +231,69 @@ function App() {
     }
 
     openPlans(
-      `오늘 무료 분석 ${USAGE_LIMITS.free}회를 모두 사용했어요. 횟수는 매일 자정(한국시간)에 초기화돼요.`,
+      auth.usage?.plan === "trial"
+        ? `오늘 체험 분석 ${auth.usage.limit}회를 모두 사용했어요. 횟수는 매일 자정(한국시간)에 초기화돼요.`
+        : `오늘 무료 분석 ${USAGE_LIMITS.free}회를 모두 사용했어요. 횟수는 매일 자정(한국시간)에 초기화돼요.`,
       "limit"
     );
   }, [
     auth.isAnonymous,
     auth.user,
+    auth.usage,
     openLogin,
     openPlans,
   ]);
+
+  /*
+   * PRO 체험 시작 (회원 1회)
+   */
+  const startTrial = useCallback(
+    async (source: string) => {
+      await auth.startTrial();
+
+      track("trial_started", {
+        source,
+      });
+
+      setTrialNotice(
+        `PRO 체험이 시작됐어요 (${PRO_TRIAL_HOURS}시간). 다시 분석하면 숨겨진 관심사까지 모두 열려요.`
+      );
+    },
+    [auth.startTrial]
+  );
+
+  /* 로그인 직후 대기 중인 체험 자동 시작 */
+  useEffect(() => {
+    if (
+      isGuest ||
+      !auth.usage ||
+      !auth.usage.trialAvailable
+    ) {
+      return;
+    }
+
+    if (!takePendingTrial()) {
+      return;
+    }
+
+    startTrial("signup_redirect").catch((error) => {
+      console.error(error);
+    });
+  }, [isGuest, auth.usage, startTrial]);
+
+  useEffect(() => {
+    if (!trialNotice) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setTrialNotice("");
+    }, 6000);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [trialNotice]);
 
   const [query, setQuery] = useState("");
   const [searchedQuery, setSearchedQuery] = useState("");
@@ -262,13 +362,16 @@ function App() {
     "의미 검증",
   ];
 
-  async function analyze(drill?: {
-    path: string[];
-    exclude: string[];
-  }) {
+  async function analyze(
+    drill?: {
+      path: string[];
+      exclude: string[];
+    },
+    overrideKeyword?: string
+  ) {
     const keyword = drill
       ? searchedQuery
-      : query.trim();
+      : (overrideKeyword ?? query).trim();
 
     if (!keyword || loading) {
       return;
@@ -567,7 +670,7 @@ function App() {
       console.error(err);
 
       if (err instanceof DrillLimitError) {
-        if (auth.usage?.plan === "pro") {
+        if (isPro) {
           setError(err.message);
         } else {
           openPaywall("drill_depth", err.message);
@@ -623,8 +726,6 @@ function App() {
       ...currentPath,
       interest.keyword,
     ];
-
-    const isPro = auth.usage?.plan === "pro";
 
     const limit = isPro
       ? DRILL_DEPTH_LIMIT.pro
@@ -711,7 +812,7 @@ function App() {
    * 바구니 키워드 검색 추이 한 번에 검증 (PRO)
    */
   async function verifyBasket() {
-    if (auth.usage?.plan !== "pro") {
+    if (!isPro) {
       setBasketOpen(false);
       openPaywall(
         "basket_verify",
@@ -790,7 +891,7 @@ function App() {
   async function generateContent(
     interest: Interest
   ) {
-    if (auth.usage?.plan !== "pro") {
+    if (!isPro) {
       openPaywall(
         "content_generate",
         "블로그 목차 · 릴스 30초 대본 · 메타 광고 카피 초안 생성은 PRO 전용 기능이에요."
@@ -865,7 +966,7 @@ function App() {
       }
 
       track("content_generated", {
-        plan: "pro",
+        plan: auth.usage?.plan ?? "unknown",
       });
 
       setContentView({
@@ -959,7 +1060,7 @@ function App() {
       : searchedQuery;
 
   const drillLimit =
-    auth.usage?.plan === "pro"
+    isPro
       ? DRILL_DEPTH_LIMIT.pro
       : DRILL_DEPTH_LIMIT.free;
 
@@ -1700,7 +1801,7 @@ function App() {
                         }}
                       >
                         ✍️ 이 주제로 콘텐츠 기획하기
-                        {auth.usage?.plan !== "pro" && (
+                        {!isPro && (
                           <span className="pro-chip">
                             PRO
                           </span>
@@ -1821,6 +1922,18 @@ function App() {
                       : "나머지 관심사와 근거 기사를 확인해 보세요."}
                   </p>
 
+                  {isPro ? (
+                    <button
+                      type="button"
+                      className="paywall-btn"
+                      onClick={() => {
+                        setQuery(searchedQuery);
+                        void analyze(undefined, searchedQuery);
+                      }}
+                    >
+                      PRO 체험 중 · 다시 분석해서 전체 보기 (1회 사용)
+                    </button>
+                  ) : (
                   <button
                     type="button"
                     className="paywall-btn"
@@ -1831,8 +1944,19 @@ function App() {
                       );
                     }}
                   >
-                    월 {PRO_MONTHLY_PRICE.toLocaleString("ko-KR")}원으로 숨겨진 관심사 전체 보기
+                    {canOfferTrial
+                      ? isGuest
+                        ? `가입하고 ${PRO_TRIAL_HOURS}시간 무료로 전체 보기`
+                        : `PRO ${PRO_TRIAL_HOURS}시간 무료 체험으로 전체 보기`
+                      : `월 ${PRO_MONTHLY_PRICE.toLocaleString("ko-KR")}원으로 숨겨진 관심사 전체 보기`}
                   </button>
+                  )}
+
+                  {canOfferTrial && (
+                    <p className="tf-paywall-trial">
+                      카드 등록 없이 · 끝나면 자동으로 무료 플랜
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -1960,13 +2084,22 @@ function App() {
       </div>
     )}
 
+    {trialNotice && (
+      <div
+        className="tf-global-toast"
+        role="status"
+      >
+        {trialNotice}
+      </div>
+    )}
+
     <BasketDrawer
       open={basketOpen}
       onClose={() => {
         setBasketOpen(false);
       }}
       items={basket.items}
-      isPro={auth.usage?.plan === "pro"}
+      isPro={isPro}
       verifying={verifying}
       verifyError={verifyError}
       verdicts={verdicts}
@@ -2017,6 +2150,17 @@ function App() {
       userEmail={auth.user?.email ?? null}
       source={planSource}
       reason={planReason}
+      trialAvailable={Boolean(
+        auth.usage?.trialAvailable
+      )}
+      trialUntil={auth.usage?.trialUntil ?? null}
+      onStartTrial={() => startTrial(planSource ?? "plan_modal")}
+      onRequireLoginForTrial={() => {
+        markPendingTrial();
+        openLogin(
+          `가입하면 PRO 기능을 ${PRO_TRIAL_HOURS}시간 동안 무료로 체험할 수 있어요. 로그인이 끝나면 체험이 바로 시작됩니다.`
+        );
+      }}
       onRequireLogin={() => {
         openLogin(
           "얼리버드 사전 신청은 로그인한 회원만 할 수 있어요. 오늘 쓴 분석 횟수는 그대로 이어집니다."

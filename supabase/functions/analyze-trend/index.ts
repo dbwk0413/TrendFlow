@@ -660,16 +660,19 @@ Deno.serve(async (req) => {
      * 파고들기 깊이 제한 (횟수 차감 전에 확인)
      */
     if (path.length > 0) {
-      const { data: profile } =
-        await admin
-          .from("profiles")
-          .select("plan")
-          .eq("id", user.id)
-          .maybeSingle();
+      /* PRO 또는 PRO 체험 중이면 PRO 깊이 허용 */
+      const { data: effectivePlan } =
+        await admin.rpc(
+          "effective_plan",
+          {
+            p_user_id: user.id,
+            p_is_anonymous: Boolean(user.is_anonymous),
+          }
+        );
 
       const isProUser =
-        !user.is_anonymous &&
-        profile?.plan === "pro";
+        effectivePlan === "pro" ||
+        effectivePlan === "trial";
 
       const depthLimit =
         isProUser
@@ -1651,8 +1654,10 @@ ${article.description}
        Paywall (PRO가 아니면 일부 잠금)
     ===================================================== */
 
+    /* PRO 또는 PRO 체험 중이면 전체 공개 */
     const isPro =
-      reservation.row.plan === "pro";
+      reservation.row.plan === "pro" ||
+      reservation.row.plan === "trial";
 
     const freeVisible =
       getFreeVisibleCount();

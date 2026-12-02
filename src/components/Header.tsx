@@ -76,6 +76,44 @@ function UsageBadge({
     );
   }
 
+  if (usage.plan === "trial") {
+    const hoursLeft = getTrialHoursLeft(
+      usage.trialUntil
+    );
+
+    return (
+      <button
+        type="button"
+        className="tf-usage is-pro is-trial"
+        aria-describedby="tf-usage-tip"
+        onClick={onClick}
+      >
+        <span className="tf-usage-full">
+          PRO 체험 · {hoursLeft}시간 남음
+        </span>
+        <span className="tf-usage-short">
+          체험 {hoursLeft}h
+        </span>
+
+        <span
+          id="tf-usage-tip"
+          role="tooltip"
+          className="tf-usage-tip"
+        >
+          PRO 기능을 모두 쓸 수 있어요
+          <br />
+          오늘 {usage.remaining}/{usage.limit}회 남음
+          {usage.trialUntil && (
+            <>
+              <br />
+              {formatTrialEnd(usage.trialUntil)}에 종료
+            </>
+          )}
+        </span>
+      </button>
+    );
+  }
+
   if (usage.plan === "pro") {
     return (
       <button
@@ -276,7 +314,9 @@ function ProfileMenu({
             <span className="tf-plan-chip">
               {plan === "pro"
                 ? "PRO"
-                : "무료 플랜"}
+                : plan === "trial"
+                  ? "PRO 체험 중"
+                  : "무료 플랜"}
             </span>
           </div>
 
@@ -304,6 +344,33 @@ function ProfileMenu({
         </div>
       )}
     </div>
+  );
+}
+
+/* 체험 남은 시간 (올림, 최소 0) */
+function getTrialHoursLeft(
+  trialUntil?: string | null
+) {
+  if (!trialUntil) {
+    return 0;
+  }
+
+  const ms =
+    new Date(trialUntil).getTime() - Date.now();
+
+  return Math.max(0, Math.ceil(ms / 3_600_000));
+}
+
+function formatTrialEnd(trialUntil: string) {
+  return new Date(trialUntil).toLocaleString(
+    "ko-KR",
+    {
+      timeZone: "Asia/Seoul",
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }
   );
 }
 
@@ -381,7 +448,7 @@ export function Header({
             </button>
           )}
 
-          {/* PRO 회원은 배지가 PRO로 표시되므로 구독 버튼을 숨김 */}
+          {/* PRO 회원은 배지가 PRO로 표시되므로 구독 버튼을 숨김 (체험 중에는 전환 유도를 위해 노출) */}
           {!isPro && (
             <button
               type="button"

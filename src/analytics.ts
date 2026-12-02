@@ -44,7 +44,8 @@ export type AnalyticsEvent =
   | "watch_topic_registered"
   | "drill_down"
   | "basket_added"
-  | "keywords_verified";
+  | "keywords_verified"
+  | "trial_started";
 
 type EventParams = Record<
   string,
@@ -64,6 +65,7 @@ const META_STANDARD_EVENTS: Partial<
 > = {
   search_executed: "Search",
   subscribe_completed: "Lead",
+  trial_started: "StartTrial",
 };
 
 let initialized = false;

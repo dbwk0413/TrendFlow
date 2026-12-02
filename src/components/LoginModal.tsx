@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Modal } from "./Modal";
 import {
+  PRO_TRIAL_HOURS,
   USAGE_LIMITS,
   type OAuthProviderName,
 } from "../usageConfig";
@@ -190,6 +191,11 @@ export function LoginModal({
         <br />
         오늘 사용한 횟수는 로그인 후에도
         그대로 이어집니다.
+      </p>
+
+      <p className="tf-login-trial">
+        🎁 가입하면 PRO {PRO_TRIAL_HOURS}시간 무료 체험
+        (숨겨진 관심사 전체 · 콘텐츠 초안)
       </p>
 
       <div className="tf-login-buttons">

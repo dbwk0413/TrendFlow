@@ -16,7 +16,7 @@ type Interest = {
   /* PRO가 아니면 서버가 내용을 비워서 보내는 잠금 카드 */
   locked?: boolean;
   rank?: number;
-  /* 대상 | 상황 | 문제 | 해결·도구 | 기타 */
+  /* 대상 | 상황 | 문제 | 해결책 | 기타 */
   category?: string;
   reason?: string;
   searchKeywords?: string[];

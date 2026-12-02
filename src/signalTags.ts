@@ -83,7 +83,7 @@ export function getSignalTags(interest: Interest): SignalTag[] {
     tags.push({
       label: "주제 연관성 높음",
       tone: "good",
-      hint: "입력 주제·근거 기사와 의미가 가까워요",
+      hint: "입력 주제와 근거 기사의 의미가 가까워요",
     });
   } else if (semantic < TAG_THRESHOLDS.semanticLow) {
     tags.push({

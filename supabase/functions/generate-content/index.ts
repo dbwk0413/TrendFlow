@@ -177,13 +177,14 @@ function normalizeContent(parsed) {
 const SYSTEM_PROMPT = `
 당신은 데이터 기반 콘텐츠 마케터입니다.
 주어진 롱테일 관심사와 실제 근거 기사만을 바탕으로
-바로 다듬어 쓸 수 있는 콘텐츠·광고 초안을 만듭니다.
+바로 다듬어 쓸 수 있는 콘텐츠와 광고 초안을 만듭니다.
 
 규칙:
-1. 근거 기사에 없는 수치·통계·인용·사실을 만들어내지 않습니다.
+1. 근거 기사에 없는 수치나 통계나 인용이나 사실을 만들어내지 않습니다.
 2. 과장 광고 표현(최고, 1위, 100% 등 근거 없는 단정)을 쓰지 않습니다.
 3. 한국어로, 실제 SNS에서 쓰는 자연스러운 말투로 씁니다.
-4. 반드시 아래 JSON 형식만 출력합니다. 마크다운, 설명 문장 금지.
+4. 반드시 아래 JSON 형식만 출력합니다. 마크다운과 설명 문장은 쓰지 않습니다.
+5. 한국어 문장에는 쉼표와 가운뎃점(·)과 줄표(—)를 쓰지 않습니다. 나열은 "와/과" 또는 "그리고"로 잇거나 문장을 나눕니다.
 
 형식:
 {
@@ -213,6 +214,22 @@ const SYSTEM_PROMPT = `
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { status: 200, headers: corsHeaders });
+  }
+
+  /*
+   * 실시간 분석 스위치 (기본 꺼짐)
+   * 네이버 검색 API 이용 조건을 확인하는 동안 공개 호출을 막습니다.
+   * 다시 열 때: Supabase Secrets에 ANALYSIS_ENABLED=true 추가
+   */
+  if (Deno.env.get("ANALYSIS_ENABLED") !== "true") {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "ANALYSIS_PAUSED",
+        message: "실시간 분석은 지금 잠시 닫혀 있어요.",
+      },
+      503
+    );
   }
 
   let admin = null;
@@ -276,7 +293,7 @@ Deno.serve(async (req) => {
         {
           ok: false,
           error: "PRO_REQUIRED",
-          message: "콘텐츠·광고 카피 초안 생성은 PRO 전용 기능이에요.",
+          message: "콘텐츠와 광고 카피 초안 생성은 PRO 전용 기능이에요.",
         },
         403
       );

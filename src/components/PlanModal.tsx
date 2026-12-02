@@ -35,8 +35,8 @@ type Step =
 const ROLE_OPTIONS = [
   "마케터",
   "콘텐츠 크리에이터",
-  "기자·PD",
-  "학생·취준생",
+  "기자/PD",
+  "학생/취준생",
   "기타",
 ];
 
@@ -45,14 +45,14 @@ const FEATURE_OPTIONS: Array<{
   label: string;
 }> = [
   { value: "all_interests", label: "숨겨진 관심사 전체 보기" },
-  { value: "content_draft", label: "콘텐츠·광고 카피 초안 생성" },
+  { value: "content_draft", label: "콘텐츠와 광고 카피 초안 생성" },
   { value: "weekly_report", label: "주간 트렌드 리포트" },
   { value: "more_analysis", label: "더 많은 분석 횟수" },
 ];
 
 const PRO_FEATURES = [
   "숨겨진 롱테일 관심사 전체 공개",
-  "이 주제로 콘텐츠 기획하기: 블로그 목차 · 릴스 대본 · 광고 카피 초안",
+  "이 주제로 콘텐츠 기획하기 (블로그 목차 / 릴스 대본 / 광고 카피 초안)",
   "더 넉넉한 하루 분석 횟수",
   "관심 주제 주간 리포트 (준비 중)",
 ];
@@ -209,13 +209,13 @@ export function PlanModal({
             id="tf-plan-title"
             className="tf-modal-title"
           >
-            숨겨진 관심사까지 전부, 월{" "}
+            숨겨진 관심사까지 전부 월{" "}
             {PRO_MONTHLY_PRICE.toLocaleString("ko-KR")}원
           </h2>
 
           <p className="tf-modal-desc">
             {reason ??
-              "무료로 매일 1위 관심사를 확인하고, 더 필요할 때 PRO로 전체 신호와 콘텐츠 초안까지 받아보세요."}
+              "무료로 매일 1위 관심사를 확인하고 더 필요할 때 PRO로 전체 신호와 콘텐츠 초안까지 받아보세요."}
           </p>
 
           <div className="tf-plan-grid">
@@ -252,7 +252,7 @@ export function PlanModal({
                   분석마다 1위 관심사 전체 공개
                 </li>
                 <li>
-                  근거 기사 원문 · 트렌드 검증
+                  근거 기사 원문과 트렌드 검증
                 </li>
               </ul>
             </div>

@@ -91,6 +91,22 @@ Deno.serve(async (req) => {
     return new Response("ok", { status: 200, headers: corsHeaders });
   }
 
+  /*
+   * 실시간 분석 스위치 (기본 꺼짐)
+   * 네이버 검색 API 이용 조건을 확인하는 동안 공개 호출을 막습니다.
+   * 다시 열 때: Supabase Secrets에 ANALYSIS_ENABLED=true 추가
+   */
+  if (Deno.env.get("ANALYSIS_ENABLED") !== "true") {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "ANALYSIS_PAUSED",
+        message: "실시간 분석은 지금 잠시 닫혀 있어요.",
+      },
+      503
+    );
+  }
+
   let admin = null;
   let reservation = null;
 

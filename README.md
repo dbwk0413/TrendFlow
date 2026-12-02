@@ -40,6 +40,17 @@ NAVER Client ID/Secret, CLOVA API Key는 프론트 `.env`가 아니라 Supabase 
 
 페이월 끄기: Supabase Edge Function Secrets에 `PAYWALL_FREE_INTERESTS=5` (기본 1)
 
+### 더 파고들기 · 범주 칩 · 롱테일 바구니
+
+| 기능 | 동작 | 제한 |
+|---|---|---|
+| 더 파고들기 | 관심사 카드의 🔍 버튼 → 그 관심사를 초점으로 기사를 다시 모아 더 좁은 하위 관심사 추출. 위쪽 경로(생성형 AI › …)로 이전 단계 복귀(재요청 없음) | 무료 1단계, PRO 3단계 (`analyze-trend`의 `DRILL_DEPTH_LIMIT`). 1단계 = 분석 1회 차감 |
+| 범주 칩 | 관심사마다 대상 / 상황 / 문제 / 해결·도구 / 기타 중 하나로 분류, 위쪽 칩으로 필터 | — |
+| 롱테일 바구니 | 카드의 ＋ 담기, 검색어 칩 클릭으로 담기. 브라우저(localStorage)에만 저장, 최대 30개 | 전체 복사는 무료 |
+| 바구니 검증 (PRO) | 담은 키워드(최대 20개)의 최근 12주 검색 관심도 방향(상승/하락/변화 적음/데이터 없음) | `verify-keywords` 함수, 1회 = 사용량 1회 |
+
+배포: `npx supabase functions deploy analyze-trend` / `npx supabase functions deploy verify-keywords`
+
 ### 이벤트 측정 (GA4 · Meta Pixel)
 Vercel 환경변수에 `VITE_GA4_ID`, `VITE_META_PIXEL_ID`를 넣으면 켜집니다 (비우면 꺼짐).
 
@@ -79,6 +90,7 @@ GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다.
    - `npx supabase link --project-ref <프로젝트 ref>`
    - `npx supabase functions deploy analyze-trend`
    - `npx supabase functions deploy generate-content`
+   - `npx supabase functions deploy verify-keywords`
 6. **확인**: 토큰 없이 호출하면 401이 나와야 합니다
 
    ```bash

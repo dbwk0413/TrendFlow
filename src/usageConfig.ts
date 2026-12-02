@@ -12,6 +12,14 @@ export const USAGE_LIMITS = {
 
 export const PRO_MONTHLY_PRICE = 1900;
 
+/*
+ * 더 파고들기 최대 단계 (표시용. 실제 제한은 analyze-trend의 DRILL_DEPTH_LIMIT)
+ */
+export const DRILL_DEPTH_LIMIT = {
+  free: 1,
+  pro: 3,
+} as const;
+
 export type UsagePlan =
   | "anonymous"
   | "free"

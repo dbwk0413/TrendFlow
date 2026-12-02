@@ -718,3 +718,345 @@
         opacity: 1;
     }
 }
+
+/* =========================================================
+   더 파고들기 · 범주 칩 · 롱테일 바구니
+========================================================= */
+
+/* ---------- 탐색 경로 ---------- */
+
+.drill-path {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin: 0 0 10px;
+    font-size: 14px;
+}
+
+.drill-path-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.drill-path button {
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--surface-soft);
+    color: var(--text-2);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.drill-path button:hover {
+    background: var(--point-soft);
+    color: var(--text);
+}
+
+.drill-path b {
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: var(--point);
+    color: #fff;
+    font-weight: 700;
+}
+
+.drill-path-sep {
+    color: var(--text-3);
+}
+
+.few-articles {
+    margin: 12px 0 0 !important;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--tone-warn-soft);
+    color: #8a4b0f !important;
+    font-size: 14px !important;
+}
+
+/* ---------- 범주 필터 ---------- */
+
+.category-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+}
+
+.category-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: #fff;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.category-chip span {
+    color: var(--text-3);
+    font-weight: 600;
+}
+
+.category-chip.is-selected {
+    border-color: var(--point);
+    background: var(--point);
+    color: #fff;
+}
+
+.category-chip.is-selected span {
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.signal-category {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--point);
+    border-radius: 999px;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+/* ---------- 검색어 칩 (바구니 담기) ---------- */
+
+.keyword-group .keyword-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 12px;
+    border: 1px solid #e5e8ec;
+    border-radius: 999px;
+    background: #f5f6f8;
+    color: #626a74;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.keyword-group .keyword-chip:hover {
+    border-color: #c9cfd6;
+    background: #fff;
+}
+
+.keyword-group .keyword-chip.is-added {
+    border-color: #bfe5d1;
+    background: #e8f6ef;
+    color: #17784f;
+}
+
+/* ---------- 카드 하단 버튼 ---------- */
+
+.drill-btn,
+.basket-add-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 42px;
+    padding: 0 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #fff;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.drill-btn {
+    border-color: var(--point);
+    background: var(--point);
+    color: #fff;
+}
+
+.drill-btn .pro-chip {
+    background: #fff;
+    color: var(--point);
+}
+
+.drill-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.basket-add-btn.is-added {
+    border-color: #bfe5d1;
+    background: #e8f6ef;
+    color: #17784f;
+}
+
+.pro-chip.is-inverse {
+    margin-left: 6px;
+    background: #fff;
+    color: var(--point);
+}
+
+/* ---------- 바구니 바 ---------- */
+
+.basket-bar {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.basket-open-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--point);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 800;
+    box-shadow: 0 12px 28px rgba(17, 19, 24, 0.22);
+    cursor: pointer;
+}
+
+.basket-open-btn b {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--point);
+    font-size: 12px;
+}
+
+.basket-toast {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(17, 19, 24, 0.88);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    animation: tf-num-in 0.18s ease-out;
+}
+
+/* ---------- 바구니 드로어 ---------- */
+
+.tf-basket-empty {
+    margin-top: 22px;
+    padding: 18px;
+    border-radius: 14px;
+    background: var(--surface-soft);
+    color: var(--text-2);
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.tf-basket-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+}
+
+.tf-basket-list {
+    display: grid;
+    gap: 8px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tf-basket-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.tf-basket-item strong {
+    display: block;
+    font-size: 15px;
+}
+
+.tf-basket-item small {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-3);
+    font-size: 12px;
+}
+
+.tf-basket-side {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+}
+
+.tf-basket-remove {
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-3);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.tf-basket-remove:hover {
+    background: var(--surface-soft);
+    color: var(--text);
+}
+
+.tf-basket-clear {
+    margin-top: 14px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-3);
+    font-size: 13px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+@media (max-width: 700px) {
+    .drill-btn,
+    .basket-add-btn {
+        flex: 1;
+        justify-content: center;
+    }
+
+    .signal-actions-hint {
+        display: none;
+    }
+
+    .basket-bar {
+        right: 16px;
+        bottom: 16px;
+    }
+
+    .tf-basket-item {
+        align-items: flex-start;
+    }
+}
+
+/* 떠 있는 바구니 버튼이 마지막 카드를 가리지 않도록 */
+main {
+    padding-bottom: 120px;
+}

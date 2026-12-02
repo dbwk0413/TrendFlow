@@ -12,9 +12,15 @@ import { Header } from "./components/Header";
 import { LoginModal } from "./components/LoginModal";
 import { PlanModal } from "./components/PlanModal";
 import {
+  DRILL_DEPTH_LIMIT,
   PRO_MONTHLY_PRICE,
   USAGE_LIMITS,
 } from "./usageConfig";
+import { useBasket } from "./useBasket";
+import {
+  BasketDrawer,
+  type KeywordVerdict,
+} from "./components/BasketDrawer";
 import { initAnalytics, track } from "./analytics";
 import { EvidenceDrawer } from "./components/EvidenceDrawer";
 import {
@@ -29,6 +35,20 @@ initAnalytics();
  * 서버가 하루 한도 초과(429)를 돌려줬을 때
  */
 class UsageLimitError extends Error {}
+
+/*
+ * 더 파고들기 깊이 제한(403 DRILL_LIMIT)
+ */
+class DrillLimitError extends Error {}
+
+type DrillLevel = {
+  /* 상위 관심사 경로. 처음 분석은 [] */
+  path: string[];
+  articles: Article[];
+  interests: Interest[];
+};
+
+const ALL_CATEGORIES = "전체";
 
 
 function cleanText(text?: string) {
@@ -188,6 +208,36 @@ function App() {
   const [interests, setInterests] = useState<Interest[]>([]);
   const [error, setError] = useState("");
 
+  /* 더 파고들기 기록: 0번 = 처음 분석, 이후 = 파고든 단계 */
+  const [history, setHistory] =
+    useState<DrillLevel[]>([]);
+
+  const currentPath =
+    history.length
+      ? history[history.length - 1].path
+      : [];
+
+  const [categoryFilter, setCategoryFilter] =
+    useState(ALL_CATEGORIES);
+
+  /* 롱테일 바구니 */
+  const basket = useBasket(auth.user?.id ?? null);
+
+  const [basketOpen, setBasketOpen] =
+    useState(false);
+
+  const [basketToast, setBasketToast] =
+    useState("");
+
+  const [verdicts, setVerdicts] =
+    useState<Record<string, KeywordVerdict>>({});
+
+  const [verifying, setVerifying] =
+    useState(false);
+
+  const [verifyError, setVerifyError] =
+    useState("");
+
   /*
    * 진행률에 따라 현재 Workflow Step 결정
    */
@@ -212,8 +262,13 @@ function App() {
     "의미 검증",
   ];
 
-  async function analyze() {
-    const keyword = query.trim();
+  async function analyze(drill?: {
+    path: string[];
+    exclude: string[];
+  }) {
+    const keyword = drill
+      ? searchedQuery
+      : query.trim();
 
     if (!keyword || loading) {
       return;
@@ -245,22 +300,35 @@ function App() {
       return;
     }
 
-    track("search_executed", {
-      plan: auth.usage?.plan ?? "unknown",
-      query_length: keyword.length,
-    });
-
-    setWatchState({
-      status: "idle",
-      message: "",
-    });
+    track(
+      drill ? "drill_down" : "search_executed",
+      {
+        plan: auth.usage?.plan ?? "unknown",
+        query_length: keyword.length,
+        depth: drill?.path.length ?? 0,
+      }
+    );
 
     setLoading(true);
-
     setError("");
-    setArticles([]);
-    setInterests([]);
-    setSearchedQuery("");
+
+    if (drill) {
+      /*
+       * 파고들 때는 지금 결과를 남겨 두고(실패하면 그대로 보이도록)
+       * 진행 상황이 보이게 위로 이동
+       */
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      setWatchState({
+        status: "idle",
+        message: "",
+      });
+
+      setArticles([]);
+      setInterests([]);
+      setSearchedQuery("");
+      setHistory([]);
+    }
 
     setProgress(2);
     setProgressLabel("분석 준비 중...");
@@ -355,6 +423,8 @@ function App() {
 
           body: JSON.stringify({
             query: keyword,
+            path: drill?.path ?? [],
+            exclude: drill?.exclude ?? [],
           }),
         }
       ).then(async (response) => {
@@ -380,6 +450,16 @@ function App() {
           throw new UsageLimitError(
             parsedData?.message ||
               "오늘 분석 횟수를 모두 사용했어요."
+          );
+        }
+
+        if (
+          response.status === 403 &&
+          parsedData?.error === "DRILL_LIMIT"
+        ) {
+          throw new DrillLimitError(
+            parsedData?.message ||
+              "더 파고들 수 있는 단계를 넘었어요."
           );
         }
 
@@ -463,6 +543,18 @@ function App() {
       setInterests(
         data.interests ?? []
       );
+
+      const level: DrillLevel = {
+        path: drill?.path ?? [],
+        articles: data.articles ?? [],
+        interests: data.interests ?? [],
+      };
+
+      setHistory((current) =>
+        drill ? [...current, level] : [level]
+      );
+
+      setCategoryFilter(ALL_CATEGORIES);
     } catch (err) {
       window.clearInterval(
         progressTimer
@@ -474,7 +566,13 @@ function App() {
 
       console.error(err);
 
-      if (err instanceof UsageLimitError) {
+      if (err instanceof DrillLimitError) {
+        if (auth.usage?.plan === "pro") {
+          setError(err.message);
+        } else {
+          openPaywall("drill_depth", err.message);
+        }
+      } else if (err instanceof UsageLimitError) {
         setError(err.message);
         track("limit_reached", {
           plan: auth.usage?.plan ?? "unknown",
@@ -498,7 +596,10 @@ function App() {
       /*
        * 실패 시 서버가 횟수를 되돌리므로 배지도 다시 맞춤
        */
-      if (!(err instanceof UsageLimitError)) {
+      if (
+        !(err instanceof UsageLimitError) &&
+        !(err instanceof DrillLimitError)
+      ) {
         void auth.refreshUsage();
       }
     } finally {
@@ -507,6 +608,179 @@ function App() {
       );
 
       setLoading(false);
+    }
+  }
+
+  /*
+   * 더 파고들기: 이 관심사 안의 세부 관심사 찾기
+   */
+  function drillInto(interest: Interest) {
+    if (loading || !interest.keyword) {
+      return;
+    }
+
+    const nextPath = [
+      ...currentPath,
+      interest.keyword,
+    ];
+
+    const isPro = auth.usage?.plan === "pro";
+
+    const limit = isPro
+      ? DRILL_DEPTH_LIMIT.pro
+      : DRILL_DEPTH_LIMIT.free;
+
+    if (nextPath.length > limit) {
+      if (isPro) {
+        setError(
+          `더 파고들기는 ${DRILL_DEPTH_LIMIT.pro}단계까지 가능해요. 경로에서 위 단계를 눌러 다른 관심사를 파 보세요.`
+        );
+      } else {
+        openPaywall(
+          "drill_depth",
+          `무료로는 ${DRILL_DEPTH_LIMIT.free}단계까지 파고들 수 있어요. PRO는 ${DRILL_DEPTH_LIMIT.pro}단계까지 더 좁혀 볼 수 있어요.`
+        );
+      }
+      return;
+    }
+
+    /* 지금까지 본 관심사는 다시 나오지 않게 */
+    const exclude = [
+      ...new Set(
+        history.flatMap((level) =>
+          level.interests
+            .filter((item) => !item.locked && item.keyword)
+            .map((item) => item.keyword)
+        )
+      ),
+    ];
+
+    void analyze({ path: nextPath, exclude });
+  }
+
+  /*
+   * 경로에서 위 단계로 돌아가기 (다시 요청하지 않음)
+   */
+  function goToLevel(index: number) {
+    const level = history[index];
+
+    if (!level || loading) {
+      return;
+    }
+
+    setHistory(history.slice(0, index + 1));
+    setArticles(level.articles);
+    setInterests(level.interests);
+    setCategoryFilter(ALL_CATEGORIES);
+    setError("");
+  }
+
+  /*
+   * 롱테일 바구니에 담기
+   */
+  function addToBasket(keyword: string) {
+    const result = basket.add(keyword, [
+      searchedQuery,
+      ...currentPath,
+    ]);
+
+    const message =
+      result === true
+        ? `‘${keyword}’ 담았어요`
+        : result === "full"
+          ? "바구니가 가득 찼어요 (최대 30개)"
+          : "이미 바구니에 있어요";
+
+    if (result === true) {
+      track("basket_added", {
+        depth: currentPath.length,
+        basket_size: basket.items.length + 1,
+      });
+    }
+
+    setBasketToast(message);
+
+    window.setTimeout(() => {
+      setBasketToast((current) =>
+        current === message ? "" : current
+      );
+    }, 1800);
+  }
+
+  /*
+   * 바구니 키워드 검색 추이 한 번에 검증 (PRO)
+   */
+  async function verifyBasket() {
+    if (auth.usage?.plan !== "pro") {
+      setBasketOpen(false);
+      openPaywall(
+        "basket_verify",
+        "바구니에 담은 키워드의 검색 추이를 한 번에 검증하는 건 PRO 전용 기능이에요."
+      );
+      return;
+    }
+
+    const accessToken =
+      auth.session?.access_token;
+
+    if (!accessToken || basket.items.length === 0) {
+      return;
+    }
+
+    setVerifying(true);
+    setVerifyError("");
+
+    try {
+      const response = await fetch(
+        `${supabaseUrl}/functions/v1/verify-keywords`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+            apikey: supabaseAnonKey,
+          },
+          body: JSON.stringify({
+            keywords: basket.items
+              .slice(0, 20)
+              .map((item) => item.keyword),
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (data?.usage) {
+        auth.setUsage(data.usage);
+      }
+
+      if (!response.ok || !data?.ok) {
+        throw new Error(
+          data?.message ||
+            data?.error ||
+            "검증하지 못했습니다."
+        );
+      }
+
+      const next: Record<string, KeywordVerdict> = {};
+
+      for (const item of data.results ?? []) {
+        next[item.keyword] = item;
+      }
+
+      setVerdicts(next);
+
+      track("keywords_verified", {
+        count: data.results?.length ?? 0,
+      });
+    } catch (err) {
+      setVerifyError(
+        err instanceof Error
+          ? err.message
+          : "검증하지 못했습니다."
+      );
+    } finally {
+      setVerifying(false);
     }
   }
 
@@ -659,13 +933,35 @@ function App() {
     }
   }
 
+  const categoryCounts = interests.reduce<
+    Record<string, number>
+  >((counts, interest) => {
+    const category = interest.category || "기타";
+    counts[category] = (counts[category] ?? 0) + 1;
+    return counts;
+  }, {});
+
+  const matchesCategory = (interest: Interest) =>
+    categoryFilter === ALL_CATEGORIES ||
+    (interest.category || "기타") === categoryFilter;
+
   const unlockedInterests = interests.filter(
-    (interest) => !interest.locked
+    (interest) => !interest.locked && matchesCategory(interest)
   );
 
   const lockedInterests = interests.filter(
-    (interest) => interest.locked
+    (interest) => interest.locked && matchesCategory(interest)
   );
+
+  const focusTopic =
+    currentPath.length
+      ? currentPath[currentPath.length - 1]
+      : searchedQuery;
+
+  const drillLimit =
+    auth.usage?.plan === "pro"
+      ? DRILL_DEPTH_LIMIT.pro
+      : DRILL_DEPTH_LIMIT.free;
 
   const strongestLockedScore = Math.max(
     0,
@@ -897,8 +1193,50 @@ function App() {
               DISCOVERED SIGNALS
             </p>
 
+            {history.length > 1 && (
+              <nav
+                className="drill-path"
+                aria-label="탐색 경로"
+              >
+                {[searchedQuery, ...currentPath].map(
+                  (label, index, all) => (
+                    <span
+                      key={`${label}-${index}`}
+                      className="drill-path-item"
+                    >
+                      {index < all.length - 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            goToLevel(index);
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ) : (
+                        <b aria-current="page">
+                          {label}
+                        </b>
+                      )}
+
+                      {index < all.length - 1 && (
+                        <span
+                          className="drill-path-sep"
+                          aria-hidden="true"
+                        >
+                          ›
+                        </span>
+                      )}
+                    </span>
+                  )
+                )}
+              </nav>
+            )}
+
             <h2>
-              지금 움직이고 있는 관심사
+              {currentPath.length
+                ? `‘${focusTopic}’ 안의 세부 관심사`
+                : "지금 움직이고 있는 관심사"}
             </h2>
 
             <p>
@@ -908,7 +1246,53 @@ function App() {
               다시 검증했습니다.
             </p>
 
-            {searchedQuery && (
+            {articles.length > 0 &&
+              articles.length < 8 && (
+                <p className="few-articles">
+                  관련 기사가 {articles.length}건뿐이라
+                  결과가 불안정할 수 있어요. 경로에서 위
+                  단계로 돌아가 다른 관심사를 파 보세요.
+                </p>
+              )}
+
+            {Object.keys(categoryCounts).length > 1 && (
+              <div
+                className="category-filter"
+                role="tablist"
+                aria-label="관심사 범주"
+              >
+                {[
+                  ALL_CATEGORIES,
+                  ...Object.keys(categoryCounts),
+                ].map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    role="tab"
+                    aria-selected={
+                      categoryFilter === category
+                    }
+                    className={
+                      categoryFilter === category
+                        ? "category-chip is-selected"
+                        : "category-chip"
+                    }
+                    onClick={() => {
+                      setCategoryFilter(category);
+                    }}
+                  >
+                    {category}
+                    <span>
+                      {category === ALL_CATEGORIES
+                        ? interests.length
+                        : categoryCounts[category]}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {searchedQuery && currentPath.length === 0 && (
               <div className="watch-topic">
                 <button
                   type="button"
@@ -989,6 +1373,14 @@ function App() {
                         Boolean(article)
                     );
 
+                const rank =
+                  interests.indexOf(interest) + 1 ||
+                  index + 1;
+
+                const inBasket = basket.has(
+                  interest.keyword
+                );
+
                 return (
                   <div
                     className="signal"
@@ -996,7 +1388,7 @@ function App() {
                   >
                     <div className="signal-rank">
                       {String(
-                        index + 1
+                        rank
                       ).padStart(
                         2,
                         "0"
@@ -1019,6 +1411,12 @@ function App() {
                       </div>
 
                       <div className="signal-tags">
+                        {interest.category && (
+                          <span className="signal-category">
+                            {interest.category}
+                          </span>
+                        )}
+
                         {getSignalTags(interest).map(
                           (tag) => (
                             <span
@@ -1048,15 +1446,28 @@ function App() {
                               (
                                 keyword
                               ) => (
-                                <span
+                                <button
+                                  type="button"
                                   key={
                                     keyword
                                   }
+                                  className={
+                                    basket.has(keyword)
+                                      ? "keyword-chip is-added"
+                                      : "keyword-chip"
+                                  }
+                                  title="롱테일 바구니에 담기"
+                                  onClick={() => {
+                                    addToBasket(keyword);
+                                  }}
                                 >
+                                  {basket.has(keyword)
+                                    ? "✓ "
+                                    : "+ "}
                                   {
                                     keyword
                                   }
-                                </span>
+                                </button>
                               )
                             )}
                           </div>
@@ -1253,6 +1664,36 @@ function App() {
                     <div className="signal-actions">
                       <button
                         type="button"
+                        className="drill-btn"
+                        disabled={loading}
+                        onClick={() => {
+                          drillInto(interest);
+                        }}
+                      >
+                        🔍 더 파고들기
+                        {currentPath.length + 1 > drillLimit && (
+                          <span className="pro-chip">
+                            PRO
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        className={
+                          inBasket
+                            ? "basket-add-btn is-added"
+                            : "basket-add-btn"
+                        }
+                        onClick={() => {
+                          addToBasket(interest.keyword);
+                        }}
+                      >
+                        {inBasket ? "✓ 담김" : "＋ 담기"}
+                      </button>
+
+                      <button
+                        type="button"
                         className="content-btn"
                         onClick={() => {
                           void generateContent(interest);
@@ -1308,6 +1749,12 @@ function App() {
                         </div>
 
                         <div className="signal-tags">
+                          {interest.category && (
+                            <span className="signal-category">
+                              {interest.category}
+                            </span>
+                          )}
+
                           {getSignalTags(interest)
                             .slice(0, 2)
                             .map((tag) => (
@@ -1487,6 +1934,50 @@ function App() {
       onLogin={auth.login}
       reason={loginReason}
       error={auth.authError}
+    />
+
+    {(basket.items.length > 0 || interests.length > 0) && (
+      <div className="basket-bar">
+        {basketToast && (
+          <span
+            className="basket-toast"
+            role="status"
+          >
+            {basketToast}
+          </span>
+        )}
+
+        <button
+          type="button"
+          className="basket-open-btn"
+          onClick={() => {
+            setBasketOpen(true);
+          }}
+        >
+          🧺 롱테일 바구니
+          <b>{basket.items.length}</b>
+        </button>
+      </div>
+    )}
+
+    <BasketDrawer
+      open={basketOpen}
+      onClose={() => {
+        setBasketOpen(false);
+      }}
+      items={basket.items}
+      isPro={auth.usage?.plan === "pro"}
+      verifying={verifying}
+      verifyError={verifyError}
+      verdicts={verdicts}
+      onRemove={basket.remove}
+      onClear={() => {
+        basket.clear();
+        setVerdicts({});
+      }}
+      onVerify={() => {
+        void verifyBasket();
+      }}
     />
 
     <EvidenceDrawer

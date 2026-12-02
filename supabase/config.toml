@@ -6,3 +6,7 @@ verify_jwt = false
 [functions.generate-content]
 # analyze-trend와 같은 방식: 함수 안에서 토큰 검증 + PRO 확인
 verify_jwt = false
+
+[functions.verify-keywords]
+# 함수 안에서 토큰 검증 + PRO 확인
+verify_jwt = false

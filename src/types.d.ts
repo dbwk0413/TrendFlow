@@ -16,6 +16,8 @@ type Interest = {
   /* PRO가 아니면 서버가 내용을 비워서 보내는 잠금 카드 */
   locked?: boolean;
   rank?: number;
+  /* 대상 | 상황 | 문제 | 해결·도구 | 기타 */
+  category?: string;
   reason?: string;
   searchKeywords?: string[];
   articleIds?: number[];
@@ -43,6 +45,8 @@ type AnalyzeResponse = {
   articles?: Article[];
   interests?: Interest[];
   usage?: import("./usageConfig").UsageStatus;
+  path?: string[];
+  focus?: string;
   paywall?: {
     lockedCount: number;
     freeVisible: number;

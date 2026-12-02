@@ -1,50 +1,34 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
+import "./gnb.css";
+import "./growth.css";
+import {
+  supabaseAnonKey,
+  supabaseUrl,
+} from "./supabaseClient";
+import { useAuth } from "./useAuth";
+import { Header } from "./components/Header";
+import { LoginModal } from "./components/LoginModal";
+import { PlanModal } from "./components/PlanModal";
+import {
+  PRO_MONTHLY_PRICE,
+  USAGE_LIMITS,
+} from "./usageConfig";
+import { initAnalytics, track } from "./analytics";
+import { EvidenceDrawer } from "./components/EvidenceDrawer";
+import {
+  ContentDrawer,
+  type ContentDraft,
+} from "./components/ContentDrawer";
+import { getSignalTags } from "./signalTags";
 
-function normalizeEnvValue(
-  value: unknown,
-  variableName: string
-) {
-  let normalized = String(value ?? "");
-  const prefix = `${variableName}=`;
+initAnalytics();
 
-  normalized = normalized.trim();
-
-  if (normalized.startsWith(prefix)) {
-    normalized = normalized.slice(prefix.length);
-  }
-
-  if (
-    (normalized.startsWith('"') &&
-      normalized.endsWith('"')) ||
-    (normalized.startsWith("'") &&
-      normalized.endsWith("'"))
-  ) {
-    normalized = normalized.slice(1, -1);
-  }
-
-  return normalized
-    .replace(/[\u0000-\u001F\u007F-\u009F]/g, "")
-    .trim();
-}
-
-const supabaseUrl = normalizeEnvValue(
-  import.meta.env.VITE_SUPABASE_URL,
-  "VITE_SUPABASE_URL"
-).replace(/\/+$/, "");
-
-if (!supabaseUrl) {
-  throw new Error(
-    "VITE_SUPABASE_URL 환경변수가 없습니다."
-  );
-}
-
-if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supabaseUrl)) {
-  throw new Error(
-    "VITE_SUPABASE_URL 형식이 올바르지 않습니다."
-  );
-}
+/*
+ * 서버가 하루 한도 초과(429)를 돌려줬을 때
+ */
+class UsageLimitError extends Error {}
 
 
 function cleanText(text?: string) {
@@ -95,7 +79,103 @@ function getArticleHost(article: Article) {
 }
 
 function App() {
-  const [query, setQuery] = useState("생성형 AI");
+  const auth = useAuth();
+
+  const [loginOpen, setLoginOpen] =
+    useState(false);
+
+  const [loginReason, setLoginReason] =
+    useState<string | undefined>();
+
+  const [planOpen, setPlanOpen] =
+    useState(false);
+
+  const [planReason, setPlanReason] =
+    useState<string | undefined>();
+
+  const [planSource, setPlanSource] =
+    useState<string | undefined>();
+
+  /* 근거 기사 드로어 */
+  const [evidenceView, setEvidenceView] =
+    useState<{
+      keyword: string;
+      articles: Article[];
+    } | null>(null);
+
+  /* 콘텐츠 기획 드로어 (PRO) */
+  const [contentView, setContentView] =
+    useState<{
+      interest: Interest;
+      loading: boolean;
+      error: string;
+      content: ContentDraft | null;
+    } | null>(null);
+
+  /* 관심 주제 등록 */
+  const [watchState, setWatchState] =
+    useState<{
+      status: "idle" | "loading" | "done" | "error";
+      message: string;
+    }>({ status: "idle", message: "" });
+
+  const openLogin = useCallback(
+    (reason?: string) => {
+      setPlanOpen(false);
+      setLoginReason(reason);
+      setLoginOpen(true);
+    },
+    []
+  );
+
+  const openPlans = useCallback(
+    (reason?: string, source = "header") => {
+      setLoginOpen(false);
+      setPlanReason(reason);
+      setPlanSource(source);
+      setPlanOpen(true);
+    },
+    []
+  );
+
+  /*
+   * 유료 기능·잠금 카드 클릭 (결제 의향 측정)
+   */
+  const openPaywall = useCallback(
+    (source: string, reason?: string) => {
+      track("paywall_clicked", {
+        source,
+        plan: auth.usage?.plan ?? "unknown",
+      });
+
+      openPlans(reason, source);
+    },
+    [auth.usage?.plan, openPlans]
+  );
+
+  /*
+   * 횟수 소진 시: 비회원 → 로그인, 무료 회원 → 요금제
+   */
+  const openUpgrade = useCallback(() => {
+    if (auth.isAnonymous || !auth.user) {
+      openLogin(
+        `오늘 비회원 분석 ${USAGE_LIMITS.anonymous}회를 모두 사용했어요. 로그인하면 하루 ${USAGE_LIMITS.free}회까지 분석할 수 있어요.`
+      );
+      return;
+    }
+
+    openPlans(
+      `오늘 무료 분석 ${USAGE_LIMITS.free}회를 모두 사용했어요. 횟수는 매일 자정(한국시간)에 초기화돼요.`,
+      "limit"
+    );
+  }, [
+    auth.isAnonymous,
+    auth.user,
+    openLogin,
+    openPlans,
+  ]);
+
+  const [query, setQuery] = useState("");
   const [searchedQuery, setSearchedQuery] = useState("");
 
   const [loading, setLoading] = useState(false);
@@ -138,6 +218,42 @@ function App() {
     if (!keyword || loading) {
       return;
     }
+
+    const accessToken =
+      auth.session?.access_token;
+
+    if (!accessToken) {
+      setError(
+        auth.authError ||
+          "세션을 준비하고 있어요. 잠시 후 다시 시도해 주세요."
+      );
+      return;
+    }
+
+    /*
+     * 화면 기준으로 이미 소진됐으면 요청하지 않고 안내
+     * (실제 차단은 서버가 다시 확인)
+     */
+    if (
+      auth.usage &&
+      auth.usage.remaining <= 0
+    ) {
+      track("limit_reached", {
+        plan: auth.usage.plan,
+      });
+      openUpgrade();
+      return;
+    }
+
+    track("search_executed", {
+      plan: auth.usage?.plan ?? "unknown",
+      query_length: keyword.length,
+    });
+
+    setWatchState({
+      status: "idle",
+      message: "",
+    });
 
     setLoading(true);
 
@@ -233,6 +349,8 @@ function App() {
 
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+            apikey: supabaseAnonKey,
           },
 
           body: JSON.stringify({
@@ -254,9 +372,21 @@ function App() {
           );
         }
 
+        if (parsedData?.usage) {
+          auth.setUsage(parsedData.usage);
+        }
+
+        if (response.status === 429) {
+          throw new UsageLimitError(
+            parsedData?.message ||
+              "오늘 분석 횟수를 모두 사용했어요."
+          );
+        }
+
         if (!response.ok) {
           throw new Error(
-            parsedData?.error ||
+            parsedData?.message ||
+              parsedData?.error ||
               `Edge Function 요청 실패 (${response.status})`
           );
         }
@@ -344,7 +474,13 @@ function App() {
 
       console.error(err);
 
-      if (
+      if (err instanceof UsageLimitError) {
+        setError(err.message);
+        track("limit_reached", {
+          plan: auth.usage?.plan ?? "unknown",
+        });
+        openUpgrade();
+      } else if (
         err instanceof TypeError &&
         err.message.includes("Invalid value")
       ) {
@@ -358,6 +494,13 @@ function App() {
           "분석 중 오류가 발생했습니다."
         );
       }
+
+      /*
+       * 실패 시 서버가 횟수를 되돌리므로 배지도 다시 맞춤
+       */
+      if (!(err instanceof UsageLimitError)) {
+        void auth.refreshUsage();
+      }
     } finally {
       window.clearInterval(
         progressTimer
@@ -367,15 +510,206 @@ function App() {
     }
   }
 
-  return (
-    <main>
-      <nav>
-        <strong>TrendFlow</strong>
+  /*
+   * 이 주제로 콘텐츠 기획하기 (PRO 전용)
+   */
+  async function generateContent(
+    interest: Interest
+  ) {
+    if (auth.usage?.plan !== "pro") {
+      openPaywall(
+        "content_generate",
+        "블로그 목차 · 릴스 30초 대본 · 메타 광고 카피 초안 생성은 PRO 전용 기능이에요."
+      );
+      return;
+    }
 
-        <span>
-          SonYujin Trend Flow Project
-        </span>
-      </nav>
+    const accessToken =
+      auth.session?.access_token;
+
+    if (!accessToken) {
+      return;
+    }
+
+    setContentView({
+      interest,
+      loading: true,
+      error: "",
+      content: null,
+    });
+
+    const evidence = (interest.articleIds ?? [])
+      .map((id) =>
+        articles.find((article) => article.id === id)
+      )
+      .filter((article): article is Article =>
+        Boolean(article)
+      )
+      .map((article) => ({
+        title: cleanText(article.title),
+        description: cleanText(article.description),
+      }));
+
+    try {
+      const response = await fetch(
+        `${supabaseUrl}/functions/v1/generate-content`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+            apikey: supabaseAnonKey,
+          },
+          body: JSON.stringify({
+            query: searchedQuery,
+            keyword: interest.keyword,
+            reason: interest.reason,
+            searchKeywords: interest.searchKeywords,
+            articles: evidence,
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (data?.usage) {
+        auth.setUsage(data.usage);
+      }
+
+      if (data?.error === "PRO_REQUIRED") {
+        setContentView(null);
+        openPaywall("content_generate", data.message);
+        return;
+      }
+
+      if (!response.ok || !data?.ok) {
+        throw new Error(
+          data?.message ||
+            data?.error ||
+            "초안을 만들지 못했습니다."
+        );
+      }
+
+      track("content_generated", {
+        plan: "pro",
+      });
+
+      setContentView({
+        interest,
+        loading: false,
+        error: "",
+        content: data.content,
+      });
+    } catch (err) {
+      setContentView({
+        interest,
+        loading: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : "초안을 만들지 못했습니다.",
+        content: null,
+      });
+    }
+  }
+
+  /*
+   * 관심 주제 등록 (주간 리포트 사전 등록)
+   */
+  async function registerWatchTopic() {
+    const topic = searchedQuery.trim();
+
+    if (!topic) {
+      return;
+    }
+
+    if (auth.isAnonymous || !auth.user) {
+      openLogin(
+        "주간 트렌드 리포트는 로그인한 회원에게 보내드려요."
+      );
+      return;
+    }
+
+    setWatchState({
+      status: "loading",
+      message: "",
+    });
+
+    try {
+      const count =
+        await auth.registerWatchTopic(topic);
+
+      track("watch_topic_registered", {
+        topic_count: count,
+      });
+
+      setWatchState({
+        status: "done",
+        message: `‘${topic}’ 등록 완료. 주간 리포트 발송이 시작되면 매주 월요일 아침에 받아볼 수 있어요.`,
+      });
+    } catch (err) {
+      setWatchState({
+        status: "error",
+        message:
+          err instanceof Error &&
+          /limit/i.test(err.message)
+            ? "관심 주제는 최대 10개까지 등록할 수 있어요."
+            : "등록하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      });
+    }
+  }
+
+  const unlockedInterests = interests.filter(
+    (interest) => !interest.locked
+  );
+
+  const lockedInterests = interests.filter(
+    (interest) => interest.locked
+  );
+
+  const strongestLockedScore = Math.max(
+    0,
+    ...lockedInterests.map(
+      (interest) => interest.signal?.score ?? 0
+    )
+  );
+
+  return (
+    <>
+    <Header
+      user={auth.user}
+      isAnonymous={auth.isAnonymous}
+      authReady={auth.authReady}
+      usage={auth.usage}
+      usageError={auth.usageError}
+      authError={auth.authError}
+      onLoginClick={() => {
+        openLogin();
+      }}
+      onSubscribeClick={() => {
+        openPaywall("header_subscribe");
+      }}
+      onBadgeClick={() => {
+        if (
+          auth.usage &&
+          auth.usage.remaining <= 0
+        ) {
+          openUpgrade();
+        } else if (
+          auth.isAnonymous ||
+          !auth.user
+        ) {
+          openLogin();
+        } else {
+          openPlans();
+        }
+      }}
+      onLogout={() => {
+        void auth.logout();
+      }}
+    />
+
+    <main>
 
       <section className="hero">
         <p className="eyebrow">
@@ -402,7 +736,7 @@ function App() {
           <input
             type="text"
             value={query}
-            placeholder="분석할 주제를 입력하세요"
+            placeholder="검색어를 입력하세요"
             onChange={(event) => {
               setQuery(event.target.value);
             }}
@@ -573,10 +907,43 @@ function App() {
               Embedding 기반 의미 연관성으로
               다시 검증했습니다.
             </p>
+
+            {searchedQuery && (
+              <div className="watch-topic">
+                <button
+                  type="button"
+                  className="watch-topic-btn"
+                  disabled={
+                    watchState.status === "loading" ||
+                    watchState.status === "done"
+                  }
+                  onClick={() => {
+                    void registerWatchTopic();
+                  }}
+                >
+                  <span aria-hidden="true">🔔</span>
+                  {watchState.status === "done"
+                    ? "주간 리포트 등록됨"
+                    : `‘${searchedQuery}’ 주간 리포트 받기`}
+                </button>
+
+                {watchState.message && (
+                  <small
+                    className={
+                      watchState.status === "error"
+                        ? "watch-topic-msg is-error"
+                        : "watch-topic-msg"
+                    }
+                  >
+                    {watchState.message}
+                  </small>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="signal-list">
-            {interests.map(
+            {unlockedInterests.map(
               (interest, index) => {
                 const trendChange =
                   interest.trend
@@ -649,6 +1016,20 @@ function App() {
                             signalScore
                           }
                         </span>
+                      </div>
+
+                      <div className="signal-tags">
+                        {getSignalTags(interest).map(
+                          (tag) => (
+                            <span
+                              key={tag.label}
+                              className={`signal-tag is-${tag.tone}`}
+                              title={`${tag.hint} (TrendFlow 내부 기준)`}
+                            >
+                              {tag.label}
+                            </span>
+                          )
+                        )}
                       </div>
 
                       <p>
@@ -821,92 +1202,33 @@ function App() {
                       </div>
 
 
-                      {/* 근거 기사 */}
+                      {/* 근거 기사 → 드로어 */}
 
-                      <div className="metric-card evidence-card">
+                      <button
+                        type="button"
+                        className="metric-card evidence-card evidence-open"
+                        onClick={() => {
+                          track("evidence_opened", {
+                            count: evidenceArticles.length,
+                          });
+
+                          setEvidenceView({
+                            keyword: interest.keyword,
+                            articles: evidenceArticles,
+                          });
+                        }}
+                      >
                         <div className="metric-heading">
                           <span>근거 기사</span>
-
-                          <div className="metric-info evidence-info">
-                            <button
-                              type="button"
-                              className="info-button"
-                              aria-label="근거 기사 보기"
-                            >
-                              i
-                            </button>
-
-                            <div className="evidence-tooltip">
-                              <div className="evidence-tooltip-head">
-                                <div>
-                                  <strong>근거 기사</strong>
-
-                                  <p>
-                                    이 관심사 추출에 사용된 기사입니다.
-                                  </p>
-                                </div>
-
-                                <span>
-                                  {evidenceArticles.length} sources
-                                </span>
-                              </div>
-
-                              <div className="evidence-sources">
-                                {evidenceArticles.length > 0 ? (
-                                  evidenceArticles.map(
-                                    (article, sourceIndex) => {
-                                      const articleUrl =
-                                        getArticleUrl(article);
-
-                                      return (
-                                        <a
-                                          className="evidence-source"
-                                          key={
-                                            article.id ??
-                                            `${article.title}-${sourceIndex}`
-                                          }
-                                          href={articleUrl || undefined}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                        >
-                                          <div className="source-title-row">
-                                            <span className="source-number">
-                                              {sourceIndex + 1}
-                                            </span>
-
-                                            <strong className="source-title">
-                                              {cleanText(article.title)}
-                                            </strong>
-
-                                            <span className="source-arrow">
-                                              ↗
-                                            </span>
-                                          </div>
-
-                                          <small className="source-meta">
-                                            {getArticleHost(article)}
-                                            {article.pubDate
-                                              ? ` · ${formatDate(article.pubDate)}`
-                                              : ""}
-                                          </small>
-                                        </a>
-                                      );
-                                    }
-                                  )
-                                ) : (
-                                  <p className="no-source">
-                                    연결된 근거 기사가 없습니다.
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          </div>
+                          <span className="evidence-open-label">
+                            원문 보기 →
+                          </span>
                         </div>
 
                         <strong className="metric-value">
                           {articleCount}건
                         </strong>
-                      </div>
+                      </button>
 
                     </div>
 
@@ -927,9 +1249,145 @@ function App() {
                         %
                       </span>
                     </div>
+
+                    <div className="signal-actions">
+                      <button
+                        type="button"
+                        className="content-btn"
+                        onClick={() => {
+                          void generateContent(interest);
+                        }}
+                      >
+                        ✍️ 이 주제로 콘텐츠 기획하기
+                        {auth.usage?.plan !== "pro" && (
+                          <span className="pro-chip">
+                            PRO
+                          </span>
+                        )}
+                      </button>
+
+                      <span className="signal-actions-hint">
+                        블로그 목차 · 릴스 30초 대본 · 광고 카피 3종
+                      </span>
+                    </div>
                   </div>
                 );
               }
+            )}
+
+            {/* =========================
+                잠금 카드 (블러 페이월)
+            ========================= */}
+
+            {lockedInterests.length > 0 && (
+              <div className="locked-group">
+                {lockedInterests.map((interest, index) => {
+                  const rank =
+                    interest.rank ??
+                    unlockedInterests.length + index + 1;
+
+                  return (
+                    <div
+                      className="signal is-locked"
+                      key={`locked-${rank}`}
+                      aria-hidden="true"
+                    >
+                      <div className="signal-rank">
+                        {String(rank).padStart(2, "0")}
+                      </div>
+
+                      <div className="signal-main">
+                        <div className="signal-title-row">
+                          <h3 className="locked-blur">
+                            숨겨진 롱테일 관심사
+                          </h3>
+
+                          <span className="signal-score">
+                            {interest.signal?.score ?? 0}
+                          </span>
+                        </div>
+
+                        <div className="signal-tags">
+                          {getSignalTags(interest)
+                            .slice(0, 2)
+                            .map((tag) => (
+                              <span
+                                key={tag.label}
+                                className={`signal-tag is-${tag.tone}`}
+                              >
+                                {tag.label}
+                              </span>
+                            ))}
+                        </div>
+
+                        <p className="locked-blur">
+                          기사 흐름에서 반복적으로 등장한 맥락을 바탕으로 선정한 관심사입니다. 검색어 묶음과 근거 기사를 함께 확인할 수 있어요.
+                        </p>
+
+                        <div className="keyword-group locked-blur">
+                          <span>검색어 후보</span>
+                          <span>연관 키워드</span>
+                          <span>롱테일 검색어</span>
+                        </div>
+                      </div>
+
+                      <div className="signal-data locked-blur">
+                        <div className="metric-card">
+                          <div className="metric-heading">
+                            <span>관심도 변화</span>
+                          </div>
+                          <strong className="metric-value">+0.0p</strong>
+                        </div>
+                        <div className="metric-card">
+                          <div className="metric-heading">
+                            <span>근거 기사</span>
+                          </div>
+                          <strong className="metric-value">
+                            {interest.articleCount ?? 0}건
+                          </strong>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="paywall-cta">
+                  <div className="paywall-lock" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24">
+                      <path
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        d="M7 11V8a5 5 0 0 1 10 0v3M5.5 11h13v9h-13z"
+                      />
+                    </svg>
+                  </div>
+
+                  <strong>
+                    숨겨진 롱테일 관심사 {lockedInterests.length}개
+                  </strong>
+
+                  <p>
+                    {strongestLockedScore > 0
+                      ? `이 중 가장 높은 Signal Score는 ${strongestLockedScore}점이에요.`
+                      : "나머지 관심사와 근거 기사를 확인해 보세요."}
+                  </p>
+
+                  <button
+                    type="button"
+                    className="paywall-btn"
+                    onClick={() => {
+                      openPaywall(
+                        "locked_card",
+                        `이번 분석에서 숨겨진 관심사 ${lockedInterests.length}개를 포함해, 모든 신호를 전부 볼 수 있어요.`
+                      );
+                    }}
+                  >
+                    월 {PRO_MONTHLY_PRICE.toLocaleString("ko-KR")}원으로 숨겨진 관심사 전체 보기
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </section>
@@ -1020,6 +1478,62 @@ function App() {
         </section>
       )}
     </main>
+
+    <LoginModal
+      open={loginOpen}
+      onClose={() => {
+        setLoginOpen(false);
+      }}
+      onLogin={auth.login}
+      reason={loginReason}
+      error={auth.authError}
+    />
+
+    <EvidenceDrawer
+      open={Boolean(evidenceView)}
+      onClose={() => {
+        setEvidenceView(null);
+      }}
+      keyword={evidenceView?.keyword ?? ""}
+      articles={evidenceView?.articles ?? []}
+    />
+
+    <ContentDrawer
+      open={Boolean(contentView)}
+      onClose={() => {
+        setContentView(null);
+      }}
+      keyword={contentView?.interest.keyword ?? ""}
+      loading={contentView?.loading ?? false}
+      error={contentView?.error ?? ""}
+      content={contentView?.content ?? null}
+      onRetry={() => {
+        if (contentView) {
+          void generateContent(contentView.interest);
+        }
+      }}
+    />
+
+    <PlanModal
+      open={planOpen}
+      onClose={() => {
+        setPlanOpen(false);
+      }}
+      plan={auth.usage?.plan ?? null}
+      isAnonymous={
+        auth.isAnonymous || !auth.user
+      }
+      userEmail={auth.user?.email ?? null}
+      source={planSource}
+      reason={planReason}
+      onRequireLogin={() => {
+        openLogin(
+          "얼리버드 사전 신청은 로그인한 회원만 할 수 있어요. 오늘 쓴 분석 횟수는 그대로 이어집니다."
+        );
+      }}
+      onJoinWaitlist={auth.joinWaitlist}
+    />
+    </>
   );
 }
 

@@ -1,2 +1,8 @@
 [functions.analyze-trend]
+# 게이트웨이 JWT 검사는 끄고, 함수 안에서 사용자 토큰을 직접 검증합니다.
+# (index.ts의 getRequestUser 참고 — 토큰이 없거나 잘못되면 401)
+verify_jwt = false
+
+[functions.generate-content]
+# analyze-trend와 같은 방식: 함수 안에서 토큰 검증 + PRO 확인
 verify_jwt = false

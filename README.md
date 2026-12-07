@@ -32,6 +32,29 @@
 - 첫 버전은 네이버 뉴스 검색 결과를 HyperCLOVA X에 넣어 분석합니다. 검색 API 특약(2026년 9월 7일 시행)의 AI 입력 제한과 겹칠 수 있으니 공개 범위를 넓히기 전에 네이버 답변을 확인하세요
 - `#lab` 주소를 아는 사람은 누구나 소스를 내려받을 수 있습니다
 
+## 배포자 리포트 대시보드 (`/#admin`)
+
+배포자만 보는 화면입니다. 일 / 주 / 월 / 년 단위로 아래를 모아 보여 주고 CSV로 내려받을 수 있습니다.
+
+| 영역 | 출처 | 내용 |
+|---|---|---|
+| 방문 | GA4 Data API | 방문자 신규 방문자 세션 이탈률 참여 시간 페이지 조회 핵심 이벤트 |
+| 유입 경로 / 이벤트 / 기기 | GA4 Data API | 소스와 매체별 세션 / 이벤트별 횟수 / 모바일과 PC 비율 |
+| 사용 | 자체 기록 `tf_events` | 첫 버전 검색 수 / 성공 결과 없음 실패 한도 초과 / 키워드 조합 비교 수 / 많이 입력한 검색어 |
+
+- 데이터는 `admin-report` 함수가 모읍니다. 요청 헤더 `x-admin-key`가 `ADMIN_DASHBOARD_KEY`와 같을 때만 응답합니다
+- GA4 서비스 계정 키는 함수 Secrets에만 둡니다. 화면 코드에는 없습니다
+- 대시보드에서는 GA4와 Meta 측정을 켜지 않고 "이 브라우저 방문은 통계에서 빼기"로 본인 방문을 뺄 수 있습니다
+- 검색어는 GA4로 보내지 않고 서버 자체 기록에만 남깁니다. 저장 전에 이메일과 전화번호 모양을 지우고 30자로 자릅니다. IP와 계정 정보는 남기지 않습니다
+
+| Secrets | 값 |
+|---|---|
+| `ADMIN_DASHBOARD_KEY` | 24자 이상 임의 문자열 (대시보드 입력용) |
+| `GA4_PROPERTY_ID` | GA4 관리 > 속성 세부정보의 숫자 ID |
+| `GA4_SERVICE_ACCOUNT_JSON` | Google Cloud 서비스 계정 키 JSON 전체 (이 계정 이메일을 GA4 속성에 뷰어로 추가) |
+
+배포: 마이그레이션 7 `20261207010000_report_events.sql` 실행 후 `admin-report` `analyze-classic` `compare-trends` 함수 배포
+
 ### 키워드 조합 (실제 동작)
 
 화면은 GNB 탭 두 개로 나뉩니다: **키워드 조합** (`#build`) / **AI 추출 예시** (`#ai`, 예시 데이터).
@@ -157,6 +180,7 @@ GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다.
      4. `supabase/migrations/20261202040000_trend_compare.sql` (키워드 조합 사용량)
      5. `supabase/migrations/20261202050000_saved_keywords.sql` (바구니 계정 저장)
      6. `supabase/migrations/20261207000000_public_quota.sql` (첫 버전 분석 하루 한도)
+     7. `supabase/migrations/20261207010000_report_events.sql` (리포트 자체 기록)
    - 또는 CLI: `npx supabase link --project-ref <프로젝트 ref>` 후 `npx supabase db push`
 2. **Supabase 대시보드 설정** (아래 "Supabase 대시보드 설정" 참고 — 최소한 Anonymous sign-ins는 켜야 함)
 3. **Vercel 환경변수 확인**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (필수), `VITE_GA4_ID`, `VITE_META_PIXEL_ID` (선택)

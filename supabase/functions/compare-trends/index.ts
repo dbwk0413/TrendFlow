@@ -135,6 +135,20 @@ async function hashIp(req) {
     .slice(0, 32);
 }
 
+async function logEvent(admin, outcome, keywords) {
+  if (!admin) return;
+
+  try {
+    await admin.rpc("log_tf_events", {
+      p_kind: "compare",
+      p_outcome: outcome,
+      p_queries: keywords?.length ? keywords : null,
+    });
+  } catch (error) {
+    console.error("기록 실패:", error);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { status: 200, headers: corsHeaders });
@@ -161,10 +175,11 @@ Deno.serve(async (req) => {
   let admin = null;
   let ipHash = null;
   let reserved = false;
+  let keywords = [];
 
   try {
     const body = await req.json().catch(() => ({}));
-    const keywords = cleanKeywords(body?.keywords);
+    keywords = cleanKeywords(body?.keywords);
 
     if (!keywords.length) {
       return jsonResponse(
@@ -207,6 +222,7 @@ Deno.serve(async (req) => {
     const usage = Array.isArray(usageData) ? usageData[0] : usageData;
 
     if (!usage?.allowed) {
+      await logEvent(admin, "limit", keywords);
       return jsonResponse(
         {
           ok: false,
@@ -284,6 +300,8 @@ Deno.serve(async (req) => {
       };
     });
 
+    await logEvent(admin, "ok", keywords);
+
     return jsonResponse({
       ok: true,
       periods,
@@ -301,6 +319,8 @@ Deno.serve(async (req) => {
         console.error("비교 횟수 환불 실패:", refundError);
       }
     }
+
+    await logEvent(admin, "fail", keywords);
 
     return jsonResponse(
       {

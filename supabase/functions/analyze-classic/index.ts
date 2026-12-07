@@ -12,6 +12,8 @@
        CLASSIC_GLOBAL_DAILY   전체 하루 상한 (기본 100회)
    - 분석이 실패하거나 기사가 0건이면 횟수를 돌려줍니다
    - 끄기: Supabase Secrets에 CLASSIC_ANALYSIS_ENABLED=false
+   - 결과를 tf_events 표에 한 줄씩 남깁니다 (관리자 리포트용)
+       검색어는 DB에서 이메일과 전화번호 모양을 지우고 30자로 자름
 ========================================================= */
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -1384,6 +1386,18 @@ async function hashIp(req) {
     .slice(0, 32);
 }
 
+async function logEvent(admin, outcome, query) {
+  try {
+    await admin.rpc("log_tf_events", {
+      p_kind: "classic",
+      p_outcome: outcome,
+      p_queries: query ? [String(query).slice(0, 100)] : null,
+    });
+  } catch (error) {
+    console.error("기록 실패:", error);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { status: 200, headers: corsHeaders });
@@ -1421,6 +1435,9 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const requestBody = await req.clone().json().catch(() => ({}));
+  const query = typeof requestBody?.query === "string" ? requestBody.query.trim() : "";
+
   const ipHash = await hashIp(req);
   const ipLimit = readLimit("CLASSIC_IP_DAILY", 5);
   const globalLimit = readLimit("CLASSIC_GLOBAL_DAILY", 100);
@@ -1446,6 +1463,7 @@ Deno.serve(async (req) => {
   const quota = Array.isArray(quotaData) ? quotaData[0] : quotaData;
 
   if (!quota?.allowed) {
+    await logEvent(admin, "limit", query);
     return guardJson(
       {
         ok: false,
@@ -1477,6 +1495,7 @@ Deno.serve(async (req) => {
   } catch (error) {
     console.error(error);
     await refund();
+    await logEvent(admin, "fail", query);
     return guardJson(
       { ok: false, error: "ANALYZE_FAILED", message: "분석에 실패했어요. 잠시 후 다시 시도해 주세요." },
       500
@@ -1484,16 +1503,20 @@ Deno.serve(async (req) => {
   }
 
   /* 실패했거나 기사가 하나도 없으면 횟수를 돌려줌 */
-  let shouldRefund = response.status !== 200;
+  let outcome = "fail";
 
-  if (!shouldRefund) {
+  if (response.status === 200) {
     const data = await response.clone().json().catch(() => null);
-    shouldRefund = !data?.ok || !(data?.articles?.length > 0);
+    if (data?.ok) outcome = data?.articles?.length > 0 ? "ok" : "empty";
+  } else if (response.status === 400) {
+    outcome = "invalid";
   }
 
-  if (shouldRefund) {
+  if (outcome !== "ok") {
     await refund();
   }
+
+  await logEvent(admin, outcome, query);
 
   return response;
 });

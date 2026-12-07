@@ -18,3 +18,7 @@ verify_jwt = false
 [functions.analyze-classic]
 # 첫 버전 화면용 공개 분석. 로그인 없이 호출하고 함수 안에서 IP 해시 하루 한도와 전체 상한으로 보호
 verify_jwt = false
+
+[functions.admin-report]
+# 배포자 전용 리포트. 함수 안에서 x-admin-key 헤더를 ADMIN_DASHBOARD_KEY와 비교해 보호
+verify_jwt = false

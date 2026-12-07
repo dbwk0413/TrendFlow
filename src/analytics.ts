@@ -12,6 +12,10 @@
  *                        (실제 결제 연동 후에는 Subscribe로 바꾸세요)
  *
  * 개인정보 보호를 위해 사용자가 입력한 검색어 원문은 보내지 않습니다.
+ * (검색어 통계는 서버의 자체 수집 기록 tf_events 에서 봅니다)
+ *
+ * 배포자 본인 방문 제외
+ *   #admin 대시보드에서 켜면 이 브라우저는 GA4와 Meta로 아무것도 보내지 않습니다.
  */
 
 type GtagFn = (...args: unknown[]) => void;
@@ -55,7 +59,12 @@ export type AnalyticsEvent =
   | "combo_basket_removed"
   | "tab_viewed"
   | "lab_opened"
-  | "source_downloaded";
+  | "source_downloaded"
+  | "classic_search_started"
+  | "classic_analysis_completed"
+  | "classic_analysis_failed"
+  | "classic_interest_clicked"
+  | "classic_article_clicked";
 
 type EventParams = Record<
   string,
@@ -74,11 +83,31 @@ const META_STANDARD_EVENTS: Partial<
   Record<AnalyticsEvent, string>
 > = {
   search_executed: "Search",
+  classic_search_started: "Search",
   subscribe_completed: "Lead",
   alert_subscribed: "Lead",
 };
 
 let initialized = false;
+
+export const EXCLUDE_ME_KEY = "trendflow:exclude-me";
+
+export function isExcludedBrowser() {
+  try {
+    return localStorage.getItem(EXCLUDE_ME_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setExcludedBrowser(excluded: boolean) {
+  try {
+    if (excluded) localStorage.setItem(EXCLUDE_ME_KEY, "1");
+    else localStorage.removeItem(EXCLUDE_ME_KEY);
+  } catch {
+    /* 저장 못 하면 무시 */
+  }
+}
 
 function loadScript(src: string) {
   const script = document.createElement("script");
@@ -95,7 +124,7 @@ function toMetaCustomName(name: string) {
 }
 
 export function initAnalytics() {
-  if (initialized || typeof window === "undefined") {
+  if (initialized || typeof window === "undefined" || isExcludedBrowser()) {
     return;
   }
 

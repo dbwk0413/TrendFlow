@@ -8,12 +8,32 @@
  *  - 검색창 기본값을 비우고 "검색어를 입력하세요" 안내 표시
  *  - 하루 횟수를 넘으면 서버 안내 문구를 그대로 표시
  *  - 화면 문구의 쉼표 두 개 제거와 한글 단어 줄바꿈 방지 (사용자 요청 규칙)
+ *  - GA4 이벤트: 검색 시작 / 분석 완료 / 분석 실패 / 기사 링크 클릭 순서 (검색어 원문은 보내지 않음)
  * 이후 추가한 기능은 src/AnalysisApp.tsx / src/Landing.tsx에 남아 있고 #lab에서만 실행됩니다.
  * =========================================================
  */
 import { useState } from "react";
+import { track } from "../analytics";
 import { supabaseAnonKey, supabaseUrl } from "../supabaseClient";
 import "./classic.css";
+
+class AnalyzeError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function failReason(err: unknown) {
+  if (err instanceof AnalyzeError) {
+    if (err.status === 429) return "limit";
+    if (err.status === 503) return "paused";
+    return "server";
+  }
+  return "network";
+}
 
 function cleanText(text?: string) {
   if (!text) return "";
@@ -108,6 +128,8 @@ export function ClassicApp() {
     }
 
     setLoading(true);
+
+    track("classic_search_started", { length: keyword.length });
 
     setError("");
     setArticles([]);
@@ -224,10 +246,11 @@ export function ClassicApp() {
         }
 
         if (!response.ok) {
-          throw new Error(
+          throw new AnalyzeError(
             parsedData?.message ||
               parsedData?.error ||
-              `Edge Function 요청 실패 (${response.status})`
+              `Edge Function 요청 실패 (${response.status})`,
+            response.status
           );
         }
 
@@ -297,6 +320,19 @@ export function ClassicApp() {
       });
 
       setSearchedQuery(keyword);
+
+      track(
+        (data.articles?.length ?? 0) > 0
+          ? "classic_analysis_completed"
+          : "classic_analysis_failed",
+        (data.articles?.length ?? 0) > 0
+          ? {
+              interest_count: data.interests?.length ?? 0,
+              article_count: data.articles?.length ?? 0,
+            }
+          : { reason: "empty" }
+      );
+
       setArticles(
         data.articles ?? []
       );
@@ -313,6 +349,10 @@ export function ClassicApp() {
       );
 
       console.error(err);
+
+      track("classic_analysis_failed", {
+        reason: failReason(err),
+      });
 
       if (
         err instanceof TypeError &&
@@ -838,6 +878,12 @@ export function ClassicApp() {
                                           href={articleUrl || undefined}
                                           target="_blank"
                                           rel="noreferrer"
+                                          onClick={() =>
+                                            track("classic_interest_clicked", {
+                                              position: index + 1,
+                                              source_position: sourceIndex + 1,
+                                            })
+                                          }
                                         >
                                           <div className="source-title-row">
                                             <span className="source-number">
@@ -978,6 +1024,11 @@ export function ClassicApp() {
                         href={url}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={() =>
+                          track("classic_article_clicked", {
+                            position: index + 1,
+                          })
+                        }
                       >
                         기사 보기 ↗
                       </a>

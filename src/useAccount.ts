@@ -5,6 +5,7 @@ import {
   supabaseAnonKey,
   supabaseUrl,
 } from "./supabaseClient";
+import { rememberLabReturn } from "./labMode";
 
 /*
  * 랜딩용 로그인 상태
@@ -82,10 +83,13 @@ export function useAccount() {
   }, []);
 
   const login = useCallback(async (provider: Provider) => {
+    /* 로그인 뒤 # 부분이 토큰으로 덮이므로 돌아갈 랩 화면을 적어 둠 */
+    rememberLabReturn();
+
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: `${window.location.origin}/#build`,
+        redirectTo: `${window.location.origin}/`,
       },
     });
 

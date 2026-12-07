@@ -1,0 +1,112 @@
+/* LAB 상단 바: 어떤 화면 위에서도 같은 모양이 되도록 값을 직접 지정 */
+.lab-bar {
+  position: relative;
+  z-index: 60;
+  background: #000;
+  color: #fff;
+  font-family: "Pretendard Variable", "Pretendard", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+}
+
+.lab-bar-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 10px 24px;
+}
+
+.lab-badge {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #2442ff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.lab-title {
+  font-size: 13px;
+  color: #b8bcc4;
+  white-space: nowrap;
+}
+
+.lab-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: #1c1d20;
+}
+
+.lab-tabs button {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #b8bcc4;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lab-tabs button.is-on {
+  background: #fff;
+  color: #000;
+}
+
+.lab-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.lab-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.lab-download {
+  background: #2442ff;
+  color: #fff;
+}
+
+.lab-exit {
+  border: 1px solid #4d5158;
+  color: #fff;
+}
+
+.lab-bar :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .lab-bar-inner {
+    padding: 10px 16px;
+  }
+
+  .lab-title {
+    display: none;
+  }
+
+  .lab-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .lab-actions a {
+    flex: 1;
+    justify-content: center;
+  }
+}

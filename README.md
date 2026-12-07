@@ -1,16 +1,36 @@
 # TrendFlow
 
-## 지금 상태: 포트폴리오 랜딩 모드
+## 지금 상태: 첫 버전 화면 + `#lab` 추가 버전
 
-네이버 검색 API 이용 조건(검색 API 특약 2026년 9월 7일 시행)을 확인하는 동안 실시간 분석을 공개하지 않습니다.
-메인 화면은 `src/Landing.tsx` 포트폴리오 랜딩이며 네이버 API를 호출하지 않습니다. 결과 화면은 모두 예시 데이터입니다.
+| 주소 | 보이는 화면 | 코드 |
+|---|---|---|
+| `/` | 첫 버전(2026-09-17 커밋 `6c690ca`) 분석 화면 | `src/classic/` + `analyze-classic` 함수 |
+| `/#lab` | 추가 버전 탭 1: 분석 앱 확장판 (로그인 구독 바구니 콘텐츠 기획) | `src/AnalysisApp.tsx` + `analyze-trend` `generate-content` `verify-keywords` |
+| `/#lab/combo` | 추가 버전 탭 2: 키워드 조합 랜딩 | `src/Landing.tsx` `src/ComboBuilder.tsx` + `compare-trends` |
 
-| 스위치 | 위치 | 기본값 | 켜면 |
+- 첫 버전 이후 추가한 코드는 지우지 않고 그대로 두었습니다. `#lab`을 붙였을 때만 불러옵니다(`src/main.tsx` `src/labMode.ts`)
+- `#lab` 상단의 "전체 소스 다운로드"는 빌드 때 만든 `dist/downloads/trendflow-source.zip`을 내려받습니다(`scripts/make-source-zip.mjs`). `.env` 계열 node_modules dist .git은 넣지 않습니다
+- 로그인으로 다녀오면 주소가 바뀌므로 lab 위치를 sessionStorage `trendflow:return-lab`에 저장했다가 돌아옵니다
+
+### 스위치
+
+| 스위치 | 위치 | 기본값 | 효과 |
 |---|---|---|---|
-| `VITE_LIVE_ANALYSIS` | Vercel 환경변수 | 없음 (랜딩 표시) | `true`로 두고 Redeploy하면 기존 분석 화면 표시 |
-| `ANALYSIS_ENABLED` | Supabase Edge Function Secrets | 없음 (세 함수 모두 503 `ANALYSIS_PAUSED`) | `true`면 기존처럼 동작 |
+| `CLASSIC_ANALYSIS_ENABLED` | Supabase Secrets | 없음 (켜짐) | `false`면 첫 버전 분석이 503 `ANALYSIS_PAUSED` |
+| `CLASSIC_IP_DAILY` / `CLASSIC_GLOBAL_DAILY` | Supabase Secrets | 5 / 100 | 첫 버전 분석 하루 한도 (접속자당 / 전체) |
+| `ANALYSIS_ENABLED` | Supabase Secrets | 없음 (꺼짐) | `true`면 lab 분석 앱 확장판의 세 함수가 동작 |
+| `TREND_COMPARE_ENABLED` | Supabase Secrets | 없음 (켜짐) | `false`면 키워드 조합 비교가 503 |
 
-다시 열기 전에 할 일: 네이버의 서면 답변 확인 / 유료 요소(가격 구독 잠금 카드) 제거
+### 첫 버전 보호 장치 (`analyze-classic`)
+
+- 로그인 없이 호출합니다. 접속 IP는 소금을 친 SHA-256 해시로만 저장합니다
+- `consume_public_quota` RPC(마이그레이션 6)로 하루 횟수를 셉니다. 분석 실패나 기사 0건이면 `refund_public_quota`로 돌려줍니다
+- 분석 로직 본문은 첫 버전 `analyze-trend`와 같습니다
+
+### 주의
+
+- 첫 버전은 네이버 뉴스 검색 결과를 HyperCLOVA X에 넣어 분석합니다. 검색 API 특약(2026년 9월 7일 시행)의 AI 입력 제한과 겹칠 수 있으니 공개 범위를 넓히기 전에 네이버 답변을 확인하세요
+- `#lab` 주소를 아는 사람은 누구나 소스를 내려받을 수 있습니다
 
 ### 키워드 조합 (실제 동작)
 
@@ -136,6 +156,7 @@ GitHub `main`에 푸시하면 Vercel은 **프론트만** 다시 배포합니다.
      3. `supabase/migrations/20261202030000_launch_alerts.sql` (랜딩 알림 신청)
      4. `supabase/migrations/20261202040000_trend_compare.sql` (키워드 조합 사용량)
      5. `supabase/migrations/20261202050000_saved_keywords.sql` (바구니 계정 저장)
+     6. `supabase/migrations/20261207000000_public_quota.sql` (첫 버전 분석 하루 한도)
    - 또는 CLI: `npx supabase link --project-ref <프로젝트 ref>` 후 `npx supabase db push`
 2. **Supabase 대시보드 설정** (아래 "Supabase 대시보드 설정" 참고 — 최소한 Anonymous sign-ins는 켜야 함)
 3. **Vercel 환경변수 확인**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (필수), `VITE_GA4_ID`, `VITE_META_PIXEL_ID` (선택)

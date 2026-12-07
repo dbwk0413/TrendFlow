@@ -53,7 +53,9 @@ export type AnalyticsEvent =
   | "trend_compared"
   | "combo_basket_copied"
   | "combo_basket_removed"
-  | "tab_viewed";
+  | "tab_viewed"
+  | "lab_opened"
+  | "source_downloaded";
 
 type EventParams = Record<
   string,

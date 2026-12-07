@@ -17,8 +17,19 @@ const TAB_LABEL: Record<Tab, string> = {
   ai: "AI 추출 예시",
 };
 
+/*
+ * LAB 전용: 키워드 조합 랜딩
+ * 기본 주소에서는 실행되지 않고 #lab/combo에서만 열립니다.
+ * 탭 주소: hashBase가 있으면 {hashBase} / {hashBase}/ai, 없으면 #build / #ai
+ */
+function tabHash(tab: Tab, hashBase: string) {
+  if (!hashBase) return tab === "ai" ? "#ai" : "#build";
+  return tab === "ai" ? `${hashBase}/ai` : hashBase;
+}
+
 function readTab(): Tab {
-  return window.location.hash === "#ai" ? "ai" : "build";
+  const hash = window.location.hash;
+  return hash === "#ai" || hash.endsWith("/ai") ? "ai" : "build";
 }
 
 /* 로고: 머리는 높고 꼬리는 길게 이어지는 롱테일 곡선 */
@@ -91,22 +102,22 @@ function LoginSheet({
       }}
     >
       <div
-        className="tf-dialog tf-login"
+        className="tf-dialog tfl-login"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="tf-login-title"
+        aria-labelledby="tfl-login-title"
       >
         <button type="button" className="tf-dialog-x" aria-label="닫기" onClick={onClose}>
           ×
         </button>
         <LogoMark size={36} />
-        <h3 id="tf-login-title">바구니를 계정에 저장하세요</h3>
+        <h3 id="tfl-login-title">바구니를 계정에 저장하세요</h3>
         <p>
           로그인하면 담아 둔 롱테일 키워드가 어느 기기에서나 그대로 남아
           있어요. 검색 추이 비교는 로그인 없이도 쓸 수 있어요.
         </p>
 
-        <div className="tf-login-buttons">
+        <div className="tfl-login-buttons">
           {providers.map((provider) => {
             const blockedInApp = provider.id === "google" && Boolean(inApp);
             const enabled = Boolean(status?.[provider.id]) && !blockedInApp;
@@ -114,7 +125,7 @@ function LoginSheet({
               <button
                 key={provider.id}
                 type="button"
-                className={`tf-login-${provider.id}`}
+                className={`tfl-login-${provider.id}`}
                 disabled={!enabled || Boolean(busy)}
                 onClick={() => void start(provider.id)}
               >
@@ -129,14 +140,14 @@ function LoginSheet({
         </div>
 
         {inApp && (
-          <p className="tf-login-note">
+          <p className="tfl-login-note">
             {inApp} 앱 안에서는 Google 로그인이 막혀 있어요. 오른쪽 위 메뉴에서
             외부 브라우저로 열어 주세요.
           </p>
         )}
 
         {error && (
-          <p className="tf-login-note is-error" role="alert">
+          <p className="tfl-login-note is-error" role="alert">
             {error}
           </p>
         )}
@@ -145,7 +156,7 @@ function LoginSheet({
   );
 }
 
-export function Landing() {
+export function Landing({ hashBase = "" }: { hashBase?: string } = {}) {
   const account = useAccount();
   const [tab, setTab] = useState<Tab>(readTab);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -154,7 +165,8 @@ export function Landing() {
 
   useEffect(() => {
     const onHash = () => {
-      if (window.location.hash === "#ai" || window.location.hash === "#build") {
+      const hash = window.location.hash;
+      if (hash === tabHash("ai", hashBase) || hash === tabHash("build", hashBase)) {
         setTab(readTab());
       }
     };
@@ -166,7 +178,7 @@ export function Landing() {
       window.removeEventListener("hashchange", onHash);
       window.removeEventListener("scroll", onScroll);
     };
-  }, []);
+  }, [hashBase]);
 
   function reducedMotion() {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -174,7 +186,7 @@ export function Landing() {
 
   function openTab(next: Tab, source: string) {
     setTab(next);
-    history.replaceState(null, "", next === "ai" ? "#ai" : "#build");
+    history.replaceState(null, "", tabHash(next, hashBase));
     track("tab_viewed", { tab: next, source });
     document.getElementById("tool")?.scrollIntoView({
       behavior: reducedMotion() ? "auto" : "smooth",
@@ -217,7 +229,7 @@ export function Landing() {
               <div className="tf-account-menu">
                 <button
                   type="button"
-                  className="tf-avatar"
+                  className="tfl-avatar"
                   aria-label="내 계정"
                   aria-expanded={menuOpen}
                   onClick={() => setMenuOpen(!menuOpen)}
@@ -243,7 +255,7 @@ export function Landing() {
             ) : (
               <button
                 type="button"
-                className="tf-login-btn"
+                className="tfl-login-btn"
                 onClick={() => setLoginOpen(true)}
               >
                 로그인
@@ -276,14 +288,14 @@ export function Landing() {
               <div className="tf-hero-actions">
                 <button
                   type="button"
-                  className="tf-btn is-primary"
+                  className="tfl-btn is-primary"
                   onClick={() => openTab("build", "hero")}
                 >
                   키워드 조합 시작
                 </button>
                 <button
                   type="button"
-                  className="tf-btn"
+                  className="tfl-btn"
                   onClick={() => openTab("ai", "hero")}
                 >
                   AI 추출 예시 보기

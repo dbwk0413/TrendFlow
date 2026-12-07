@@ -13,6 +13,7 @@ import type {
   OAuthProviderName,
   UsageStatus,
 } from "./usageConfig";
+import { rememberLabReturn } from "./labMode";
 
 /*
  * 익명 → 소셜 계정 연결을 시도한 공급자.
@@ -257,6 +258,9 @@ export function useAuth() {
 
       const redirectTo =
         getRedirectUrl();
+
+      /* LAB에서 로그인하면 돌아올 화면을 기억 (# 부분이 토큰으로 덮이므로) */
+      rememberLabReturn();
 
       if (isAnonymous) {
         window.sessionStorage.setItem(
